@@ -2,7 +2,7 @@
 'use strict';
 
 // 端末でどの版が動いているか確認できるよう、設定画面の最下部に表示する
-const APP_VERSION = 'v41';
+const APP_VERSION = 'v42';
 
 const API_URL = 'https://script.google.com/macros/s/AKfycbyZ87FzDagftCc9Dcw-L-d_3uqjK1VqyLJsck3y2pToaeOyDJxdyvfd02NZl_cQBmU/exec';
 const LS_KEY = 'famcal_key';
@@ -682,7 +682,7 @@ function shareEventToLine(ev) {
   if (names) text += `\n対象: ${names}`;
   if (ev['場所']) text += `\n場所: ${ev['場所']}`;
   if (ev['メモ']) text += `\nメモ: ${ev['メモ']}`;
-  window.location.href = 'https://line.me/R/share?text=' + encodeURIComponent(text);
+  sendTextToLine(text);
 }
 
 // ---------- カレンダーそのものを家族へ送る ----------
