@@ -554,7 +554,7 @@ test('inviteLineText: 家族コード付きのURLを入れ、家族専用だと�
   assert.ok(SRC.includes("new URLSearchParams(location.search).get('code')"));
 });
 
-test('eventsText: 期間と家族で絞り、受注と祝日を除いて日付順の文章にする', () => {
+test('eventsText: 期間と家族で絞り、受注・祝日・家族の指定がない予定を除いて日付順の文章にする', () => {
   const f = new Function(
     "const HOLIDAY_MEMBER = '__holiday__'; const ORDER_SOURCE = 'orderprogress';\n" +
     pickFunction('fmtDateJP') + '\n' + pickFunction('isHoliday') + '\n' + pickFunction('isOrderEvent') + '\n' +
@@ -575,13 +575,18 @@ test('eventsText: 期間と家族で絞り、受注と祝日を除いて日付�
     '【予定】12/1(火)〜12/31(木) ゆうき',
     '11/30(月)〜12/2(水) 旅行',
     '12/5(土) 締切',
-    '12/11(金) 全員',
     '12/19(土) 13:30〜15:30 交流会 ＠活動室',
   ].join('\n'));
   const both = f(events, members, new Set(['a', 'b']), '2026-12-01', '2026-12-31');
   assert.ok(both.includes('12/10(木) 妻の用事（ちえみ）'));
   assert.ok(both.includes('旅行（ゆうき・ちえみ）'));
   assert.ok(!both.includes('受注の人') && !both.includes('祝日'));
+  // 家族の指定がない予定は入れない
+  assert.ok(!both.includes('全員'));
+  // 選んでいない人の名前は出さない
+  const three = members.concat([{ id: 'c', '名前': 'こども' }]);
+  const ab = f([ev({ 'タイトル': '外食', '開始日': '2026-12-08', '終了日': '2026-12-08', 'メンバー': 'a,b,c' })], three, new Set(['a', 'b']), '2026-12-01', '2026-12-31');
+  assert.ok(ab.includes('外食（ゆうき・ちえみ）') && !ab.includes('こども'));
   assert.strictEqual(f(events, members, new Set(['b']), '2026-12-20', '2026-12-25'), '【予定】12/20(日)〜12/25(金) ちえみ\n予定はありません');
 });
 

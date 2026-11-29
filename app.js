@@ -2,7 +2,7 @@
 'use strict';
 
 // 端末でどの版が動いているか確認できるよう、設定画面の最下部に表示する
-const APP_VERSION = 'v43';
+const APP_VERSION = 'v44';
 
 const API_URL = 'https://script.google.com/macros/s/AKfycbyZ87FzDagftCc9Dcw-L-d_3uqjK1VqyLJsck3y2pToaeOyDJxdyvfd02NZl_cQBmU/exec';
 const LS_KEY = 'famcal_key';
@@ -732,7 +732,7 @@ function shareAppToLine() {
 // ---------- 予定を文章にする（期間と家族で絞る） ----------
 
 // 期間（開始日〜終了日）にかかり、選んだ家族が1人でも関係する予定を、日付順の文章にする。
-// 受注（依頼者の名前が入る）と祝日は入れない。家族の指定がない予定は全員の予定として入れる
+// 受注（依頼者の名前が入る）と祝日、家族の指定がない予定は入れない。名前は選んだ家族だけを出す
 function eventsText(events, members, memberIds, fromStr, toStr) {
   const nameOf = (id) => ((members || []).find((m) => m.id === id) || {})['名前'];
   const picked = (members || []).filter((m) => memberIds.has(m.id)).map((m) => m['名前']);
@@ -740,14 +740,14 @@ function eventsText(events, members, memberIds, fromStr, toStr) {
     if (!ev['開始日'] || isHoliday(ev) || isOrderEvent(ev)) return false;
     if (ev['開始日'] > toStr || (ev['終了日'] || ev['開始日']) < fromStr) return false;
     const ids = (ev['メンバー'] || '').split(',').filter(String);
-    return ids.length === 0 || ids.some((id) => memberIds.has(id));
+    return ids.some((id) => memberIds.has(id));
   }).sort((a, b) => (a['開始日'] + (a['終日'] === 'ON' ? '0' : '1' + (a['開始時刻'] || '')))
     .localeCompare(b['開始日'] + (b['終日'] === 'ON' ? '0' : '1' + (b['開始時刻'] || ''))));
   const lines = list.map((ev) => {
     const end = ev['終了日'] || ev['開始日'];
     const day = ev['開始日'] === end ? fmtDateJP(ev['開始日']) : `${fmtDateJP(ev['開始日'])}〜${fmtDateJP(end)}`;
     const time = ev['終日'] === 'ON' ? '' : ` ${ev['開始時刻'] || ''}${ev['終了時刻'] ? '〜' + ev['終了時刻'] : ''}`;
-    const names = (ev['メンバー'] || '').split(',').filter(String).map(nameOf).filter(Boolean).join('・');
+    const names = (ev['メンバー'] || '').split(',').filter((id) => memberIds.has(id)).map(nameOf).filter(Boolean).join('・');
     // だれの予定かは、2人以上を選んだときだけ添える（1人なら見出しで分かる）
     const who = picked.length > 1 && names ? `（${names}）` : '';
     return `${day}${time} ${ev['タイトル'] || ''}${ev['場所'] ? ' ＠' + ev['場所'] : ''}${who}`;
