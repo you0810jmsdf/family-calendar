@@ -54,6 +54,7 @@ body {
   background: none; border-radius: 16px; padding: 6px 14px; font-size: 14px;
 }
 .icon-btn { border: none; background: none; font-size: 22px; color: var(--muted); padding: 4px; }
+.share-app-btn { font-size: 18px; }
 
 /* ---------- メンバーバー ---------- */
 /* ヘッダーの中に入る。狭い画面（スマホ）は2行目に全幅で出し、広い画面は月の移動と同じ1行（下の @media） */
@@ -83,7 +84,7 @@ body {
 .member-bar .member-chip .chip-name { font-size: 10px; margin-top: 1px; white-space: nowrap; }
 @media (min-width: 960px) {
   .app-header .member-bar { order: 1; flex: 1 1 0; margin: 0 6px; }
-  .app-header .today-btn, .app-header .todo-btn, .app-header #settingsBtn { order: 2; }
+  .app-header .today-btn, .app-header .todo-btn, .app-header #shareAppBtn, .app-header #settingsBtn { order: 2; }
 }
 .member-chip.add-chip .avatar {
   border: 2px dashed var(--muted); color: var(--muted); background: none; font-size: 26px;
@@ -191,6 +192,12 @@ body {
   .month-title { min-width: 92px; font-size: 17px; }
   .today-btn { padding: 6px 9px; font-size: 13px; }
   .nav-btn { width: 32px; height: 32px; font-size: 20px; }
+}
+/* 送るボタン（🔗）が増えたぶん、幅320pxの端末でも1行に収める */
+@media (max-width: 340px) {
+  .app-header { gap: 3px; padding-left: 8px; padding-right: 8px; }
+  .month-title { min-width: 78px; font-size: 16px; }
+  .share-app-btn { padding: 4px 1px; }
 }
 
 .todo-btn { position: relative; }

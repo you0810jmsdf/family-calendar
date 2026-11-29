@@ -541,3 +541,14 @@ test('placeLinkHtml: 場所があるときだけ「📍」付きの地図リン�
   assert.ok(!evil.includes('<script>'), 'タグは文字として出す');
   assert.ok(evil.includes('&lt;script&gt;'));
 });
+
+test('inviteLineText: 家族コード付きのURLを入れ、家族専用だと書く', () => {
+  const f = new Function(pickFunction('inviteUrl') + '\n' + pickFunction('inviteLineText') + '\nreturn { inviteUrl, inviteLineText };')();
+  const base = 'https://example.test/family-calendar/';
+  assert.strictEqual(f.inviteUrl(base, 'ab c&d'), base + '?code=ab%20c%26d');
+  const text = f.inviteLineText(base, 'KEY1');
+  assert.ok(text.includes(base + '?code=KEY1'));
+  assert.ok(text.includes('家族専用'));
+  // 起動側が同じ名前（code）で読んでいること
+  assert.ok(SRC.includes("new URLSearchParams(location.search).get('code')"));
+});

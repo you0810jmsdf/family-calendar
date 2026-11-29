@@ -2,7 +2,7 @@
 'use strict';
 
 // 端末でどの版が動いているか確認できるよう、設定画面の最下部に表示する
-const APP_VERSION = 'v38';
+const APP_VERSION = 'v39';
 
 const API_URL = 'https://script.google.com/macros/s/AKfycbyZ87FzDagftCc9Dcw-L-d_3uqjK1VqyLJsck3y2pToaeOyDJxdyvfd02NZl_cQBmU/exec';
 const LS_KEY = 'famcal_key';
@@ -677,6 +677,24 @@ function shareEventToLine(ev) {
   if (ev['場所']) text += `\n場所: ${ev['場所']}`;
   if (ev['メモ']) text += `\nメモ: ${ev['メモ']}`;
   window.location.href = 'https://line.me/R/share?text=' + encodeURIComponent(text);
+}
+
+// ---------- カレンダーそのものを家族へ送る ----------
+
+// 家族コード付きのURL。開くだけで入れる（起動時に ?code= を読む）ので、家族以外には送らない
+function inviteUrl(base, key) {
+  return base + '?code=' + encodeURIComponent(key);
+}
+
+function inviteLineText(base, key) {
+  return `【家族カレンダー】\n下のリンクを開くと、家族の予定が見られます。\n${inviteUrl(base, key)}\n※家族専用のリンクです。ほかの人には送らないでください。`;
+}
+
+function shareAppToLine() {
+  if (!state.key) return toast('家族コードが読み込めていません');
+  if (!confirm('カレンダーを開くリンクをLINEで送ります。\n開くだけで予定が見られるリンクなので、家族だけに送ってください。')) return;
+  const base = location.origin + location.pathname;
+  window.location.href = 'https://line.me/R/share?text=' + encodeURIComponent(inviteLineText(base, state.key));
 }
 
 // ---------- 予定エディタ ----------
@@ -1793,6 +1811,7 @@ function bindEvents() {
   $('sSave').onclick = saveSettings;
   $('sReload').onclick = () => busy(async () => { await loadAll(); renderAll(); toast('再読み込みしました'); });
   $('sHardReload').onclick = hardReload;
+  $('shareAppBtn').onclick = shareAppToLine;
   $('sSetPin').onclick = () => busy(async () => {
     const pin = (window.prompt('暗証コードを数字6〜12桁で入力してください（新しい端末ではこれだけで入れます）') || '').trim();
     if (!pin) return;
