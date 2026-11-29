@@ -2,7 +2,7 @@
 'use strict';
 
 // 端末でどの版が動いているか確認できるよう、設定画面の最下部に表示する
-const APP_VERSION = 'v44';
+const APP_VERSION = 'v45';
 
 const API_URL = 'https://script.google.com/macros/s/AKfycbyZ87FzDagftCc9Dcw-L-d_3uqjK1VqyLJsck3y2pToaeOyDJxdyvfd02NZl_cQBmU/exec';
 const LS_KEY = 'famcal_key';
@@ -739,6 +739,8 @@ function eventsText(events, members, memberIds, fromStr, toStr) {
   const list = (events || []).filter((ev) => {
     if (!ev['開始日'] || isHoliday(ev) || isOrderEvent(ev)) return false;
     if (ev['開始日'] > toStr || (ev['終了日'] || ev['開始日']) < fromStr) return false;
+    // 題に「記念日」を含む終日の予定は入れない（Googleカレンダーから本人の予定として入る記念日があるため）
+    if (ev['終日'] === 'ON' && String(ev['タイトル'] || '').includes('記念日')) return false;
     const ids = (ev['メンバー'] || '').split(',').filter(String);
     return ids.some((id) => memberIds.has(id));
   }).sort((a, b) => (a['開始日'] + (a['終日'] === 'ON' ? '0' : '1' + (a['開始時刻'] || '')))
