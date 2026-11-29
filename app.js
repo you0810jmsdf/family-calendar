@@ -2,7 +2,7 @@
 'use strict';
 
 // 端末でどの版が動いているか確認できるよう、設定画面の最下部に表示する
-const APP_VERSION = 'v42';
+const APP_VERSION = 'v43';
 
 const API_URL = 'https://script.google.com/macros/s/AKfycbyZ87FzDagftCc9Dcw-L-d_3uqjK1VqyLJsck3y2pToaeOyDJxdyvfd02NZl_cQBmU/exec';
 const LS_KEY = 'famcal_key';
@@ -339,12 +339,6 @@ function renderMemberBar() {
     };
     bar.appendChild(ord);
   }
-  // 予定を文章にする画面の入口（期間と家族で絞って、コピー・LINE送信）
-  const tx = document.createElement('button');
-  tx.className = 'member-chip text-chip';
-  tx.innerHTML = '<div class="avatar text-avatar">📝</div><div class="chip-name">文章</div>';
-  tx.onclick = openTextModal;
-  bar.appendChild(tx);
   const add = document.createElement('button');
   add.className = 'member-chip add-chip';
   add.innerHTML = '<div class="avatar">＋</div><div class="chip-name">追加</div>';
@@ -1915,7 +1909,22 @@ function bindEvents() {
   $('sSave').onclick = saveSettings;
   $('sReload').onclick = () => busy(async () => { await loadAll(); renderAll(); toast('再読み込みしました'); });
   $('sHardReload').onclick = hardReload;
-  $('shareAppBtn').onclick = shareAppToLine;
+  // 🔗 は「家族に送る」メニュー（リンクを送る／予定を文章にして送る）を開く
+  const shareMenu = $('shareMenu');
+  const setShareMenu = (open) => {
+    shareMenu.classList.toggle('hidden', !open);
+    $('shareAppBtn').setAttribute('aria-expanded', open ? 'true' : 'false');
+  };
+  $('shareAppBtn').onclick = (e) => {
+    e.stopPropagation();
+    setShareMenu(shareMenu.classList.contains('hidden'));
+  };
+  $('shareMenuLink').onclick = () => { setShareMenu(false); shareAppToLine(); };
+  $('shareMenuText').onclick = () => { setShareMenu(false); openTextModal(); };
+  // メニューの外を押したら閉じる
+  document.addEventListener('click', (e) => {
+    if (!shareMenu.classList.contains('hidden') && !shareMenu.contains(e.target)) setShareMenu(false);
+  });
   $('txFrom').onchange = renderTextModal;
   $('txTo').onchange = renderTextModal;
   $('txCopy').onclick = copyEventsText;

@@ -38,7 +38,11 @@
     <button id="todoBtn" class="icon-btn todo-btn" aria-label="やること">
       ✓<span id="todoBadge" class="todo-badge hidden">0</span>
     </button>
-    <button id="shareAppBtn" class="icon-btn share-app-btn" aria-label="カレンダーのリンクをLINEで家族に送る" title="カレンダーを家族に送る">🔗</button>
+    <button id="shareAppBtn" class="icon-btn share-app-btn" aria-label="家族に送る" aria-haspopup="true" aria-expanded="false" title="家族に送る">📋</button>
+    <div id="shareMenu" class="share-menu hidden" role="menu">
+      <button id="shareMenuLink" role="menuitem">🔗 カレンダーのリンクを送る</button>
+      <button id="shareMenuText" role="menuitem">📝 予定を文章にして送る</button>
+    </div>
     <button id="settingsBtn" class="icon-btn" aria-label="設定">⚙</button>
     <!-- 家族アイコン。幅が広い画面は月の移動と同じ1行、狭い画面（スマホ）はその下の2行目に出す（styles.css） -->
     <div class="member-bar" id="memberBar"></div>
