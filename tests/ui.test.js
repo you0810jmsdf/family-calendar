@@ -598,7 +598,44 @@ test('eventsText: 期間と家族で絞り、受注・祝日・家族の指定�
   assert.strictEqual(f(events, members, new Set(['b']), '2026-12-20', '2026-12-25'), '【予定】12/20(日)〜12/25(金) ちえみ\n予定はありません');
 });
 
-test('isPhoneLike: スマホとiPadだけ真。PCのブラウザは偽（LINEの共有リンクを開かない）', () => {
+test('freeDaysText: 選んだ曜日のうち、選んだ家族に予定がない日を拾う', () => {
+  const f = new Function(
+    "const HOLIDAY_MEMBER = '__holiday__'; const ORDER_SOURCE = 'orderprogress';\n" +
+    pickFunction('fmtDateJP') + '\n' + pickFunction('isHoliday') + '\n' + pickFunction('isOrderEvent') + '\n' +
+    pickFunction('freeDaysText') + '\nreturn freeDaysText;')();
+  const members = [{ id: 'a', '名前': 'ゆうき' }, { id: 'b', '名前': 'ちえみ' }];
+  const ev = (o) => Object.assign({ '終日': 'ON', '開始時刻': '', '終了時刻': '', 'メンバー': 'a', '取込元': '', '場所': '' }, o);
+  const events = [
+    ev({ 'タイトル': '終日の用事', '開始日': '2026-12-05', '終了日': '2026-12-05' }),
+    ev({ 'タイトル': '旅行', '開始日': '2026-12-12', '終了日': '2026-12-13', '終日': 'OFF', '開始時刻': '09:00' }),
+    ev({ 'タイトル': '交流会', '開始日': '2026-12-19', '終了日': '2026-12-19', '終日': 'OFF', '開始時刻': '13:30', '終了時刻': '15:30' }),
+    ev({ 'タイトル': '夜の会', '開始日': '2026-12-19', '終了日': '2026-12-19', '終日': 'OFF', '開始時刻': '09:00' }),
+    ev({ 'タイトル': '妻の用事', '開始日': '2026-12-06', '終了日': '2026-12-06', 'メンバー': 'b' }),
+    ev({ 'タイトル': '敗戦記念日', '開始日': '2026-12-20', '終了日': '2026-12-20' }),
+    ev({ 'タイトル': '受注', '開始日': '2026-12-26', '終了日': '2026-12-26', '取込元': 'orderprogress' }),
+    ev({ 'タイトル': '祝日', '開始日': '2026-12-27', '終了日': '2026-12-27', 'メンバー': '__holiday__' }),
+    ev({ 'タイトル': 'だれでもない', '開始日': '2026-12-27', '終了日': '2026-12-27', 'メンバー': '' }),
+  ];
+  const weekend = new Set([0, 6]);
+  // ゆうきだけ：12/5 は終日、12/12・13 は日またぎで出ない。12/19 は時刻つきなので時間帯を添える
+  assert.strictEqual(f(events, members, new Set(['a']), '2026-12-01', '2026-12-31', weekend, '2026-12-01'), [
+    '【空いている日】12/1(火)〜12/31(木) ゆうき',
+    '12/6(日)',
+    '12/19(土)（09:00〜・13:30〜15:30は予定あり）',
+    '12/20(日)',
+    '12/26(土)',
+    '12/27(日)',
+  ].join('\n'));
+  // 2人とも：妻の用事がある 12/6 も出ない
+  const both = f(events, members, new Set(['a', 'b']), '2026-12-01', '2026-12-31', weekend, '2026-12-01');
+  assert.ok(!both.includes('12/6(日)') && both.includes('12/20(日)'));
+  // 今日より前の日は出さない。曜日を絞ると、その曜日だけ
+  const later = f(events, members, new Set(['a']), '2026-12-01', '2026-12-31', new Set([0]), '2026-12-21');
+  assert.strictEqual(later, '【空いている日】12/1(火)〜12/31(木) ゆうき\n12/27(日)');
+  assert.ok(f(events, members, new Set(['a']), '2026-12-05', '2026-12-05', weekend, '2026-12-01').endsWith('空いている日はありません'));
+});
+
+test('isPhoneLike:スマホとiPadだけ真。PCのブラウザは偽（LINEの共有リンクを開かない）', () => {
   const f = new Function(pickFunction('isPhoneLike') + ' return isPhoneLike;')();
   assert.strictEqual(f('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', 5), true);
   assert.strictEqual(f('Mozilla/5.0 (Linux; Android 14; Pixel 8)', 5), true);

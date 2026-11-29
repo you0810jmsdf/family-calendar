@@ -431,6 +431,19 @@ hr { border: none; border-top: 1px solid var(--line); margin: 14px 0; }
 .hidden-pill { position: sticky; right: 0; flex-shrink: 0; margin-left: 4px; padding: 3px 9px; background-color: var(--card); box-shadow: -8px 0 8px var(--card); border: 1px solid var(--accent, #4a7cf0); border-radius: 12px; color: var(--text); font-size: 11px; white-space: nowrap; cursor: pointer; }
 
 /* ---------- 予定を文章にする ---------- */
+/* 文章の画面：予定／空いている日の切り替えと、曜日の選択 */
+.mode-row { display: flex; gap: 8px; margin-bottom: 14px; }
+.mode-btn {
+  flex: 1; padding: 9px 6px; font-size: 14px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--muted);
+}
+.mode-btn.sel { border-color: var(--accent); background: var(--accent); color: #fff; font-weight: 700; }
+.weekday-row { display: flex; gap: 6px; margin-bottom: 14px; }
+.weekday-chip {
+  flex: 1; padding: 8px 0; font-size: 14px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--muted);
+}
+.weekday-chip.sel { border-color: var(--accent); background: var(--accent); color: #fff; font-weight: 700; }
 /* 🔗 を押すと出る「家族に送る」メニュー。ヘッダー（sticky）の右下に重ねて出す */
 .share-menu {
   position: absolute; top: calc(var(--safe-top) + 46px); right: 8px; z-index: 15;

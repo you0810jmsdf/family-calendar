@@ -2,7 +2,7 @@
 'use strict';
 
 // 端末でどの版が動いているか確認できるよう、設定画面の最下部に表示する
-const APP_VERSION = 'v45';
+const APP_VERSION = 'v46';
 
 const API_URL = 'https://script.google.com/macros/s/AKfycbyZ87FzDagftCc9Dcw-L-d_3uqjK1VqyLJsck3y2pToaeOyDJxdyvfd02NZl_cQBmU/exec';
 const LS_KEY = 'famcal_key';
@@ -758,8 +758,38 @@ function eventsText(events, members, memberIds, fromStr, toStr) {
   return head + '\n' + (lines.length ? lines.join('\n') : '予定はありません');
 }
 
-function openTextModal() {
-  // 最初は、表示中の月の1日〜末日・いま表示している家族
+// 期間のうち、選んだ曜日で、選んだ家族のだれにも予定がない日を文章にする。今日より前の日は出さない。
+// 終日・日をまたぐ予定がある日は出さず、時刻の決まった予定だけの日は時間帯を添えて出す。
+// 予定として数えないもの：受注・祝日・題に「記念日」を含む終日の予定・だれの予定でもないもの（eventsText と同じ）
+function freeDaysText(events, members, memberIds, fromStr, toStr, weekdays, today) {
+  const picked = (members || []).filter((m) => memberIds.has(m.id)).map((m) => m['名前']);
+  const busy = (events || []).filter((ev) => {
+    if (!ev['開始日'] || isHoliday(ev) || isOrderEvent(ev)) return false;
+    if (ev['開始日'] > toStr || (ev['終了日'] || ev['開始日']) < fromStr) return false;
+    if (ev['終日'] === 'ON' && String(ev['タイトル'] || '').includes('記念日')) return false;
+    return (ev['メンバー'] || '').split(',').some((id) => memberIds.has(id));
+  });
+  const lines = [];
+  // 日付は文字のまま1日ずつ進める（端末の時差で日がずれないよう、UTCの正午で数える）
+  for (let t = Date.parse(fromStr + 'T12:00:00Z'), end = Date.parse(toStr + 'T12:00:00Z'); t <= end; t += 86400000) {
+    const d = new Date(t);
+    const dstr = d.toISOString().slice(0, 10);
+    if (dstr < today || !weekdays.has(d.getUTCDay())) continue;
+    const on = busy.filter((ev) => ev['開始日'] <= dstr && dstr <= (ev['終了日'] || ev['開始日']));
+    // 終日・日をまたぐ予定がある日は、空いていない
+    if (on.some((ev) => ev['終日'] === 'ON' || (ev['終了日'] || ev['開始日']) !== ev['開始日'])) continue;
+    const times = on.map((ev) => `${ev['開始時刻'] || ''}${ev['終了時刻'] ? '〜' + ev['終了時刻'] : '〜'}`).sort();
+    lines.push(fmtDateJP(dstr) + (times.length ? `（${times.join('・')}は予定あり）` : ''));
+  }
+  const head = `【空いている日】${fmtDateJP(fromStr)}〜${fmtDateJP(toStr)}${picked.length ? ' ' + picked.join('・') : ''}`;
+  return head + '\n' + (lines.length ? lines.join('\n') : '空いている日はありません');
+}
+
+// mode: 'events'＝予定を書き出す／'free'＝空いている日を拾う
+function openTextModal(mode) {
+  // 最初は、表示中の月の1日〜末日・いま表示している家族・全部の曜日
+  state.txMode = mode === 'free' ? 'free' : 'events';
+  state.txWeekdays = new Set([0, 1, 2, 3, 4, 5, 6]);
   $('txFrom').value = ymd(new Date(state.year, state.month, 1));
   $('txTo').value = ymd(new Date(state.year, state.month + 1, 0));
   state.txMembers = new Set(state.members.filter((m) => !state.hidden.has(m.id)).map((m) => m.id));
@@ -783,13 +813,39 @@ function renderTextModal() {
     };
     box.appendChild(btn);
   });
+  const free = state.txMode === 'free';
+  $('txTitle').textContent = free ? '空いている日を調べる' : '予定を文章にする';
+  $('txModeEvents').classList.toggle('sel', !free);
+  $('txModeFree').classList.toggle('sel', free);
+  $('txWeekdayWrap').classList.toggle('hidden', !free);
+  $('txHint').textContent = free
+    ? '選んだ人のだれにも予定がない日です。終日の予定がある日は出ません。受注・祝日・記念日は予定に数えません。'
+    : '受注・祝日・記念日と、だれの予定でもないものは入りません。';
+  const wbox = $('txWeekdays');
+  wbox.innerHTML = '';
+  ['日', '月', '火', '水', '木', '金', '土'].forEach((label, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'weekday-chip' + (state.txWeekdays.has(i) ? ' sel' : '');
+    b.textContent = label;
+    b.onclick = () => {
+      if (state.txWeekdays.has(i)) state.txWeekdays.delete(i);
+      else state.txWeekdays.add(i);
+      renderTextModal();
+    };
+    wbox.appendChild(b);
+  });
   const from = $('txFrom').value;
   const to = $('txTo').value;
   $('txOut').value = !from || !to || from > to
     ? '期間を選んでください（開始日は終了日より前にします）'
     : state.txMembers.size === 0
       ? '家族を1人以上選んでください'
-      : eventsText(state.events, state.members, state.txMembers, from, to);
+      : !free
+        ? eventsText(state.events, state.members, state.txMembers, from, to)
+        : state.txWeekdays.size === 0
+          ? '曜日を1つ以上選んでください'
+          : freeDaysText(state.events, state.members, state.txMembers, from, to, state.txWeekdays, todayStr());
 }
 
 async function copyEventsText() {
@@ -1922,7 +1978,10 @@ function bindEvents() {
     setShareMenu(shareMenu.classList.contains('hidden'));
   };
   $('shareMenuLink').onclick = () => { setShareMenu(false); shareAppToLine(); };
-  $('shareMenuText').onclick = () => { setShareMenu(false); openTextModal(); };
+  $('shareMenuText').onclick = () => { setShareMenu(false); openTextModal('events'); };
+  $('shareMenuFree').onclick = () => { setShareMenu(false); openTextModal('free'); };
+  $('txModeEvents').onclick = () => { state.txMode = 'events'; renderTextModal(); };
+  $('txModeFree').onclick = () => { state.txMode = 'free'; renderTextModal(); };
   // メニューの外を押したら閉じる
   document.addEventListener('click', (e) => {
     if (!shareMenu.classList.contains('hidden') && !shareMenu.contains(e.target)) setShareMenu(false);
