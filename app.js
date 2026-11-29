@@ -2,7 +2,7 @@
 'use strict';
 
 // 端末でどの版が動いているか確認できるよう、設定画面の最下部に表示する
-const APP_VERSION = 'v39';
+const APP_VERSION = 'v40';
 
 const API_URL = 'https://script.google.com/macros/s/AKfycbyZ87FzDagftCc9Dcw-L-d_3uqjK1VqyLJsck3y2pToaeOyDJxdyvfd02NZl_cQBmU/exec';
 const LS_KEY = 'famcal_key';
@@ -339,6 +339,12 @@ function renderMemberBar() {
     };
     bar.appendChild(ord);
   }
+  // 予定を文章にする画面の入口（期間と家族で絞って、コピー・LINE送信）
+  const tx = document.createElement('button');
+  tx.className = 'member-chip text-chip';
+  tx.innerHTML = '<div class="avatar text-avatar">📝</div><div class="chip-name">文章</div>';
+  tx.onclick = openTextModal;
+  bar.appendChild(tx);
   const add = document.createElement('button');
   add.className = 'member-chip add-chip';
   add.innerHTML = '<div class="avatar">＋</div><div class="chip-name">追加</div>';
@@ -695,6 +701,79 @@ function shareAppToLine() {
   if (!confirm('カレンダーを開くリンクをLINEで送ります。\n開くだけで予定が見られるリンクなので、家族だけに送ってください。')) return;
   const base = location.origin + location.pathname;
   window.location.href = 'https://line.me/R/share?text=' + encodeURIComponent(inviteLineText(base, state.key));
+}
+
+// ---------- 予定を文章にする（期間と家族で絞る） ----------
+
+// 期間（開始日〜終了日）にかかり、選んだ家族が1人でも関係する予定を、日付順の文章にする。
+// 受注（依頼者の名前が入る）と祝日は入れない。家族の指定がない予定は全員の予定として入れる
+function eventsText(events, members, memberIds, fromStr, toStr) {
+  const nameOf = (id) => ((members || []).find((m) => m.id === id) || {})['名前'];
+  const picked = (members || []).filter((m) => memberIds.has(m.id)).map((m) => m['名前']);
+  const list = (events || []).filter((ev) => {
+    if (!ev['開始日'] || isHoliday(ev) || isOrderEvent(ev)) return false;
+    if (ev['開始日'] > toStr || (ev['終了日'] || ev['開始日']) < fromStr) return false;
+    const ids = (ev['メンバー'] || '').split(',').filter(String);
+    return ids.length === 0 || ids.some((id) => memberIds.has(id));
+  }).sort((a, b) => (a['開始日'] + (a['終日'] === 'ON' ? '0' : '1' + (a['開始時刻'] || '')))
+    .localeCompare(b['開始日'] + (b['終日'] === 'ON' ? '0' : '1' + (b['開始時刻'] || ''))));
+  const lines = list.map((ev) => {
+    const end = ev['終了日'] || ev['開始日'];
+    const day = ev['開始日'] === end ? fmtDateJP(ev['開始日']) : `${fmtDateJP(ev['開始日'])}〜${fmtDateJP(end)}`;
+    const time = ev['終日'] === 'ON' ? '' : ` ${ev['開始時刻'] || ''}${ev['終了時刻'] ? '〜' + ev['終了時刻'] : ''}`;
+    const names = (ev['メンバー'] || '').split(',').filter(String).map(nameOf).filter(Boolean).join('・');
+    // だれの予定かは、2人以上を選んだときだけ添える（1人なら見出しで分かる）
+    const who = picked.length > 1 && names ? `（${names}）` : '';
+    return `${day}${time} ${ev['タイトル'] || ''}${ev['場所'] ? ' ＠' + ev['場所'] : ''}${who}`;
+  });
+  const head = `【予定】${fmtDateJP(fromStr)}〜${fmtDateJP(toStr)}${picked.length ? ' ' + picked.join('・') : ''}`;
+  return head + '\n' + (lines.length ? lines.join('\n') : '予定はありません');
+}
+
+function openTextModal() {
+  // 最初は、表示中の月の1日〜末日・いま表示している家族
+  $('txFrom').value = ymd(new Date(state.year, state.month, 1));
+  $('txTo').value = ymd(new Date(state.year, state.month + 1, 0));
+  state.txMembers = new Set(state.members.filter((m) => !state.hidden.has(m.id)).map((m) => m.id));
+  renderTextModal();
+  $('textModal').classList.remove('hidden');
+}
+
+function renderTextModal() {
+  const box = $('txMembers');
+  box.innerHTML = '';
+  state.members.forEach((m) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'member-chip' + (state.txMembers.has(m.id) ? ' sel' : '');
+    btn.innerHTML = `<div class="avatar" style="${avatarStyle(m)};border-color:${m['色']}">${avatarInitial(m)}</div>
+      <div class="chip-name">${esc(m['名前'])}</div>`;
+    btn.onclick = () => {
+      if (state.txMembers.has(m.id)) state.txMembers.delete(m.id);
+      else state.txMembers.add(m.id);
+      renderTextModal();
+    };
+    box.appendChild(btn);
+  });
+  const from = $('txFrom').value;
+  const to = $('txTo').value;
+  $('txOut').value = !from || !to || from > to
+    ? '期間を選んでください（開始日は終了日より前にします）'
+    : state.txMembers.size === 0
+      ? '家族を1人以上選んでください'
+      : eventsText(state.events, state.members, state.txMembers, from, to);
+}
+
+async function copyEventsText() {
+  const text = $('txOut').value;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (e) {
+    // 古い端末・許可のない画面では、選んでからコピーの命令を出す
+    $('txOut').select();
+    document.execCommand('copy');
+  }
+  toast('コピーしました');
 }
 
 // ---------- 予定エディタ ----------
@@ -1812,6 +1891,12 @@ function bindEvents() {
   $('sReload').onclick = () => busy(async () => { await loadAll(); renderAll(); toast('再読み込みしました'); });
   $('sHardReload').onclick = hardReload;
   $('shareAppBtn').onclick = shareAppToLine;
+  $('txFrom').onchange = renderTextModal;
+  $('txTo').onchange = renderTextModal;
+  $('txCopy').onclick = copyEventsText;
+  $('txLine').onclick = () => {
+    window.location.href = 'https://line.me/R/share?text=' + encodeURIComponent($('txOut').value);
+  };
   $('sSetPin').onclick = () => busy(async () => {
     const pin = (window.prompt('暗証コードを数字6〜12桁で入力してください（新しい端末ではこれだけで入れます）') || '').trim();
     if (!pin) return;

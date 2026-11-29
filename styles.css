@@ -429,3 +429,8 @@ hr { border: none; border-top: 1px solid var(--line); margin: 14px 0; }
 }
 /* 隠している家族の予定が表示中の月にあるときの印。家族アイコン列の末尾に置く小さなボタン（押すと全員表示に戻す） */
 .hidden-pill { position: sticky; right: 0; flex-shrink: 0; margin-left: 4px; padding: 3px 9px; background-color: var(--card); box-shadow: -8px 0 8px var(--card); border: 1px solid var(--accent, #4a7cf0); border-radius: 12px; color: var(--text); font-size: 11px; white-space: nowrap; cursor: pointer; }
+
+/* ---------- 予定を文章にする ---------- */
+.member-chip .avatar.text-avatar { border-color: var(--muted); background: #fff; font-size: 16px; }
+.modal-body textarea.text-out { width: 100%; font-size: 14px; line-height: 1.5; background: var(--bg); }
+#textModal .modal-actions .btn-secondary { flex: 1; margin: 0; }

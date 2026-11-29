@@ -552,3 +552,34 @@ test('inviteLineText: 家族コード付きのURLを入れ、家族専用だと�
   // 起動側が同じ名前（code）で読んでいること
   assert.ok(SRC.includes("new URLSearchParams(location.search).get('code')"));
 });
+
+test('eventsText: 期間と家族で絞り、受注と祝日を除いて日付順の文章にする', () => {
+  const f = new Function(
+    "const HOLIDAY_MEMBER = '__holiday__'; const ORDER_SOURCE = 'orderprogress';\n" +
+    pickFunction('fmtDateJP') + '\n' + pickFunction('isHoliday') + '\n' + pickFunction('isOrderEvent') + '\n' +
+    pickFunction('eventsText') + '\nreturn eventsText;')();
+  const members = [{ id: 'a', '名前': 'ゆうき' }, { id: 'b', '名前': 'ちえみ' }];
+  const ev = (o) => Object.assign({ '終日': 'ON', '開始時刻': '', '終了時刻': '', 'メンバー': 'a', '取込元': '', '場所': '' }, o);
+  const events = [
+    ev({ 'タイトル': '交流会', '開始日': '2026-12-19', '終了日': '2026-12-19', '終日': 'OFF', '開始時刻': '13:30', '終了時刻': '15:30', '場所': '活動室' }),
+    ev({ 'タイトル': '締切', '開始日': '2026-12-05', '終了日': '2026-12-05' }),
+    ev({ 'タイトル': '旅行', '開始日': '2026-11-30', '終了日': '2026-12-02', 'メンバー': 'a,b' }),
+    ev({ 'タイトル': '妻の用事', '開始日': '2026-12-10', '終了日': '2026-12-10', 'メンバー': 'b' }),
+    ev({ 'タイトル': '全員', '開始日': '2026-12-11', '終了日': '2026-12-11', 'メンバー': '' }),
+    ev({ 'タイトル': '受注の人', '開始日': '2026-12-12', '終了日': '2026-12-12', '取込元': 'orderprogress' }),
+    ev({ 'タイトル': '祝日', '開始日': '2026-12-13', '終了日': '2026-12-13', 'メンバー': '__holiday__' }),
+    ev({ 'タイトル': '来月', '開始日': '2027-01-01', '終了日': '2027-01-01' }),
+  ];
+  assert.strictEqual(f(events, members, new Set(['a']), '2026-12-01', '2026-12-31'), [
+    '【予定】12/1(火)〜12/31(木) ゆうき',
+    '11/30(月)〜12/2(水) 旅行',
+    '12/5(土) 締切',
+    '12/11(金) 全員',
+    '12/19(土) 13:30〜15:30 交流会 ＠活動室',
+  ].join('\n'));
+  const both = f(events, members, new Set(['a', 'b']), '2026-12-01', '2026-12-31');
+  assert.ok(both.includes('12/10(木) 妻の用事（ちえみ）'));
+  assert.ok(both.includes('旅行（ゆうき・ちえみ）'));
+  assert.ok(!both.includes('受注の人') && !both.includes('祝日'));
+  assert.strictEqual(f(events, members, new Set(['b']), '2026-12-20', '2026-12-25'), '【予定】12/20(日)〜12/25(金) ちえみ\n予定はありません');
+});
