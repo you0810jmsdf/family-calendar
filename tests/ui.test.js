@@ -549,6 +549,7 @@ test('inviteLineText: 家族コード付きのURLを入れ、家族専用だと�
   const text = f.inviteLineText(base, 'KEY1');
   assert.ok(text.includes(base + '?code=KEY1'));
   assert.ok(text.includes('家族専用'));
+  assert.ok(text.includes('家族コード：KEY1'));
   // 起動側が同じ名前（code）で読んでいること
   assert.ok(SRC.includes("new URLSearchParams(location.search).get('code')"));
 });
@@ -582,4 +583,14 @@ test('eventsText: 期間と家族で絞り、受注と祝日を除いて日付�
   assert.ok(both.includes('旅行（ゆうき・ちえみ）'));
   assert.ok(!both.includes('受注の人') && !both.includes('祝日'));
   assert.strictEqual(f(events, members, new Set(['b']), '2026-12-20', '2026-12-25'), '【予定】12/20(日)〜12/25(金) ちえみ\n予定はありません');
+});
+
+test('isPhoneLike: スマホとiPadだけ真。PCのブラウザは偽（LINEの共有リンクを開かない）', () => {
+  const f = new Function(pickFunction('isPhoneLike') + ' return isPhoneLike;')();
+  assert.strictEqual(f('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', 5), true);
+  assert.strictEqual(f('Mozilla/5.0 (Linux; Android 14; Pixel 8)', 5), true);
+  assert.strictEqual(f('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 5), true);
+  assert.strictEqual(f('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 0), false);
+  assert.strictEqual(f('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edg/131', 0), false);
+  assert.strictEqual(f('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edg/131', 10), false);
 });

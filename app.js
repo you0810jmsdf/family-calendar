@@ -2,7 +2,7 @@
 'use strict';
 
 // 端末でどの版が動いているか確認できるよう、設定画面の最下部に表示する
-const APP_VERSION = 'v40';
+const APP_VERSION = 'v41';
 
 const API_URL = 'https://script.google.com/macros/s/AKfycbyZ87FzDagftCc9Dcw-L-d_3uqjK1VqyLJsck3y2pToaeOyDJxdyvfd02NZl_cQBmU/exec';
 const LS_KEY = 'famcal_key';
@@ -693,14 +693,46 @@ function inviteUrl(base, key) {
 }
 
 function inviteLineText(base, key) {
-  return `【家族カレンダー】\n下のリンクを開くと、家族の予定が見られます。\n${inviteUrl(base, key)}\n※家族専用のリンクです。ほかの人には送らないでください。`;
+  return `【家族カレンダー】\n下のリンクを開くと、家族の予定が見られます。\n${inviteUrl(base, key)}\n家族コード：${key}（聞かれたときだけ入力）\n※家族専用のリンクです。ほかの人には送らないでください。`;
+}
+
+// LINEの共有リンク（line.me/R/share）はスマホのLINEアプリでしか開かない。
+// PCのブラウザではLINEのトップページへ飛ぶだけなので、スマホかどうかで送り方を分ける
+function isPhoneLike(ua, touchPoints) {
+  if (/Android|iPhone|iPad|iPod/i.test(ua || '')) return true;
+  // iPadは「Macintosh」と名乗るので、指で触れる点の数で見分ける
+  return /Macintosh/i.test(ua || '') && Number(touchPoints || 0) > 1;
+}
+
+async function copyText(text, fallbackEl) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (e) {
+    // 古い端末・許可のない画面では、入力欄を選んでからコピーの命令を出す
+    const el = fallbackEl || document.createElement('textarea');
+    if (!fallbackEl) { el.value = text; document.body.appendChild(el); }
+    el.select();
+    const ok = document.execCommand('copy');
+    if (!fallbackEl) el.remove();
+    return ok;
+  }
+}
+
+async function sendTextToLine(text) {
+  if (isPhoneLike(navigator.userAgent, navigator.maxTouchPoints)) {
+    window.location.href = 'https://line.me/R/share?text=' + encodeURIComponent(text);
+    return;
+  }
+  const ok = await copyText(text);
+  toast(ok ? 'コピーしました。LINEのトークに貼り付けて送ってください' : 'コピーできませんでした');
 }
 
 function shareAppToLine() {
   if (!state.key) return toast('家族コードが読み込めていません');
   if (!confirm('カレンダーを開くリンクをLINEで送ります。\n開くだけで予定が見られるリンクなので、家族だけに送ってください。')) return;
   const base = location.origin + location.pathname;
-  window.location.href = 'https://line.me/R/share?text=' + encodeURIComponent(inviteLineText(base, state.key));
+  sendTextToLine(inviteLineText(base, state.key));
 }
 
 // ---------- 予定を文章にする（期間と家族で絞る） ----------
@@ -765,15 +797,8 @@ function renderTextModal() {
 }
 
 async function copyEventsText() {
-  const text = $('txOut').value;
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch (e) {
-    // 古い端末・許可のない画面では、選んでからコピーの命令を出す
-    $('txOut').select();
-    document.execCommand('copy');
-  }
-  toast('コピーしました');
+  const ok = await copyText($('txOut').value, $('txOut'));
+  toast(ok ? 'コピーしました' : 'コピーできませんでした');
 }
 
 // ---------- 予定エディタ ----------
@@ -1894,9 +1919,7 @@ function bindEvents() {
   $('txFrom').onchange = renderTextModal;
   $('txTo').onchange = renderTextModal;
   $('txCopy').onclick = copyEventsText;
-  $('txLine').onclick = () => {
-    window.location.href = 'https://line.me/R/share?text=' + encodeURIComponent($('txOut').value);
-  };
+  $('txLine').onclick = () => sendTextToLine($('txOut').value);
   $('sSetPin').onclick = () => busy(async () => {
     const pin = (window.prompt('暗証コードを数字6〜12桁で入力してください（新しい端末ではこれだけで入れます）') || '').trim();
     if (!pin) return;
