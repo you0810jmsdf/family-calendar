@@ -2,7 +2,7 @@
 'use strict';
 
 // 端末でどの版が動いているか確認できるよう、設定画面の最下部に表示する
-const APP_VERSION = 'v50';
+const APP_VERSION = 'v51';
 
 const API_URL = 'https://script.google.com/macros/s/AKfycbyZ87FzDagftCc9Dcw-L-d_3uqjK1VqyLJsck3y2pToaeOyDJxdyvfd02NZl_cQBmU/exec';
 const LS_KEY = 'famcal_key';
@@ -315,11 +315,11 @@ function renderOrderSalesBar() {
   const t = orderSalesTotals(state.events.concat(state.orderSums || []), ym);
   const item = (label, b) => `<span class="order-sales-item">${label} <b>${yen(b.sum)}</b>` +
     ` <span class="order-sales-sub">（${b.count}件）</span>` +
-    (b.fleaCount ? ` <span class="order-sales-flea">＋フリマ（中古・作家試用） ${yen(b.flea)}（${b.fleaCount}件）</span>` : '') +
+    (b.fleaCount ? ` <span class="order-sales-flea">＋雑所得（フリマ・中古品） ${yen(b.flea)}（${b.fleaCount}件）</span>` : '') +
     (b.missing ? ` <span class="order-sales-missing">金額未入力 ${b.missing}件</span>` : '') + '</span>';
   bar.innerHTML = '<span class="order-sales-item">💴 売上</span>' +
     item(`${state.month + 1}月`, t.month) + item(`${state.year}年`, t.year);
-  bar.title = '完了・お渡し・発送済みの受注を、その日の月で数えています（税込）。1〜3月はオーダー進捗より前のため、売上ダッシュボードの注文の月の集計を足しています。フリマ（メルカリ個人・ラクマ・PayPayフリマ等）で売った分は作家が試用した中古品の扱いのため、売上に含めず別に出しています';
+  bar.title = '完了・お渡し・発送済みの受注を、その日の月で数えています（税込）。1〜3月はオーダー進捗より前のため、売上ダッシュボードの注文の月の集計を足しています。フリマ（メルカリ個人・ラクマ・PayPayフリマ等）で売った分は作家が試用した中古品の扱いで雑所得として申告するため、事業の売上に含めず別に出しています';
 }
 
 // 受注チップを押したときの次の状態（通常 → 受注だけ → 受注を隠す → 通常）
