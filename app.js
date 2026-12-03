@@ -2,7 +2,7 @@
 'use strict';
 
 // 端末でどの版が動いているか確認できるよう、設定画面の最下部に表示する
-const APP_VERSION = 'v51';
+const APP_VERSION = 'v52';
 
 const API_URL = 'https://script.google.com/macros/s/AKfycbyZ87FzDagftCc9Dcw-L-d_3uqjK1VqyLJsck3y2pToaeOyDJxdyvfd02NZl_cQBmU/exec';
 const LS_KEY = 'famcal_key';
@@ -249,8 +249,8 @@ function orderAmount(ev) {
 }
 
 // フリマ（メルカリ個人・ラクマ・PayPayフリマ等）で売った受注か。同期（オーダー進捗GAS family_calendar_sync.js の FC_FLEA_RE）が
-// 金額行の後ろに「（フリマ）」を付ける（2026-12-03 事業主決定：フリマは別に表示）。⛔ 書式を変えるときは同期側も直す
-// フリマで売った品は受注製作でも作家が試用した中古品の扱い（事業主 2026-12-03）。受注の売上とは合算しない
+// 金額行の後ろに「（フリマ）」を付ける。⛔ 書式を変えるときは同期側も直す
+// フリマの売上は2025年と同じく事業所得（2026-12-03 夜 事業主決定A）。売上合計に含め、「うちフリマ」を添えて出す（v52）
 function orderIsFlea(ev) {
   return /金額[:：]\s*[\d,]+\s*円（フリマ）/.test((ev && ev['メモ']) || '');
 }
@@ -273,7 +273,7 @@ function orderSumValues(ev) {
 
 // 表示中の月（ym='2026-12'）と年（'2026'）の売上合計。
 // 戻り値: { month: {sum, count, missing, flea, fleaCount}, year: {...} }
-//   sum・count＝受注の売上（フリマを除く）／flea・fleaCount＝フリマ（中古品・作家試用）の分／missing＝完了しているが金額が未入力の件数
+//   sum・count＝売上（フリマを含む）／flea・fleaCount＝そのうちフリマの分／missing＝完了しているが金額が未入力の件数
 function orderSalesTotals(events, ym) {
   const yy = ym.slice(0, 4);
   const t = { month: { sum: 0, count: 0, missing: 0, flea: 0, fleaCount: 0 }, year: { sum: 0, count: 0, missing: 0, flea: 0, fleaCount: 0 } };
@@ -283,7 +283,8 @@ function orderSalesTotals(events, ym) {
       if (end.slice(0, 4) !== yy) return;
       const v = orderSumValues(ev);
       (end.slice(0, 7) === ym ? [t.year, t.month] : [t.year]).forEach((b) => {
-        b.sum += v.sum; b.count += v.count; b.flea += v.flea; b.fleaCount += v.fleaCount;
+        // 月まとめの「金額」はフリマを除いた額なので、フリマ分を足して合計にする
+        b.sum += v.sum + v.flea; b.count += v.count + v.fleaCount; b.flea += v.flea; b.fleaCount += v.fleaCount;
       });
       return;
     }
@@ -295,8 +296,10 @@ function orderSalesTotals(events, ym) {
     const buckets = end.slice(0, 7) === ym ? [t.year, t.month] : [t.year];
     buckets.forEach((b) => {
       if (amt == null) b.missing++;
-      else if (flea) { b.flea += amt; b.fleaCount++; }
-      else { b.sum += amt; b.count++; }
+      else {
+        b.sum += amt; b.count++;
+        if (flea) { b.flea += amt; b.fleaCount++; }
+      }
     });
   });
   return t;
@@ -315,11 +318,11 @@ function renderOrderSalesBar() {
   const t = orderSalesTotals(state.events.concat(state.orderSums || []), ym);
   const item = (label, b) => `<span class="order-sales-item">${label} <b>${yen(b.sum)}</b>` +
     ` <span class="order-sales-sub">（${b.count}件）</span>` +
-    (b.fleaCount ? ` <span class="order-sales-flea">＋雑所得（フリマ・中古品） ${yen(b.flea)}（${b.fleaCount}件）</span>` : '') +
+    (b.fleaCount ? ` <span class="order-sales-flea">うちフリマ ${yen(b.flea)}（${b.fleaCount}件）</span>` : '') +
     (b.missing ? ` <span class="order-sales-missing">金額未入力 ${b.missing}件</span>` : '') + '</span>';
   bar.innerHTML = '<span class="order-sales-item">💴 売上</span>' +
     item(`${state.month + 1}月`, t.month) + item(`${state.year}年`, t.year);
-  bar.title = '完了・お渡し・発送済みの受注を、その日の月で数えています（税込）。1〜3月はオーダー進捗より前のため、売上ダッシュボードの注文の月の集計を足しています。フリマ（メルカリ個人・ラクマ・PayPayフリマ等）で売った分は作家が試用した中古品の扱いで雑所得として申告するため、事業の売上に含めず別に出しています';
+  bar.title = '完了・お渡し・発送済みの受注を、その日の月で数えています（税込）。1〜3月はオーダー進捗より前のため、売上ダッシュボードの注文の月の集計を足しています。フリマ（メルカリ個人・ラクマ・PayPayフリマ等）で売った分も合計に含み、「うちフリマ」にその内訳を出しています';
 }
 
 // 受注チップを押したときの次の状態（通常 → 受注だけ → 受注を隠す → 通常）
