@@ -678,13 +678,13 @@ test('orderSalesTotals: 完了した受注だけを終了日の月・年で数�
     ev('お渡し済み', '2026-12-06', '5,000', 'gcal'), // 受注でない予定 → 数えない
   ];
   const t = orderSalesTotals(events, '2026-12');
-  assert.deepStrictEqual(t.month, { sum: 50000, count: 2, missing: 1, flea: 0 });
-  assert.deepStrictEqual(t.year, { sum: 100000, count: 3, missing: 1, flea: 0 });
-  assert.deepStrictEqual(orderSalesTotals(events, '2026-11').month, { sum: 50000, count: 1, missing: 0, flea: 0 });
-  assert.deepStrictEqual(orderSalesTotals([], '2026-12').year, { sum: 0, count: 0, missing: 0, flea: 0 });
+  assert.deepStrictEqual(t.month, { sum: 50000, count: 2, missing: 1, flea: 0, fleaCount: 0 });
+  assert.deepStrictEqual(t.year, { sum: 100000, count: 3, missing: 1, flea: 0, fleaCount: 0 });
+  assert.deepStrictEqual(orderSalesTotals(events, '2026-11').month, { sum: 50000, count: 1, missing: 0, flea: 0, fleaCount: 0 });
+  assert.deepStrictEqual(orderSalesTotals([], '2026-12').year, { sum: 0, count: 0, missing: 0, flea: 0, fleaCount: 0 });
 });
 
-test('orderIsFlea・orderSalesTotals: 金額行の「（フリマ）」を読み、合計に含めたうえでフリマ分を別に数える', () => {
+test('orderIsFlea・orderSalesTotals: 金額行の「（フリマ）」を読み、フリマ（中古品・作家試用）は売上に含めず別に数える', () => {
   const { orderAmount, orderIsFlea, orderSalesTotals } = loadSales();
   const flea = { '取込元': 'orderprogress', '開始日': '2026-12-01', '終了日': '2026-12-02', 'メモ': 'ステータス: お渡し済み\n金額: 30,500円（フリマ）' };
   const shop = { '取込元': 'orderprogress', '開始日': '2026-12-01', '終了日': '2026-12-03', 'メモ': 'ステータス: お渡し済み\n金額: 9,500円' };
@@ -694,6 +694,6 @@ test('orderIsFlea・orderSalesTotals: 金額行の「（フリマ）」を読み
   assert.strictEqual(orderIsFlea(shop), false);
   assert.strictEqual(orderIsFlea({ 'メモ': 'メルカリで購入\nステータス: お渡し済み' }), false); // 金額行の印だけを見る
   const t = orderSalesTotals([flea, shop, old], '2026-12');
-  assert.deepStrictEqual(t.month, { sum: 40000, count: 2, missing: 0, flea: 30500 });
-  assert.deepStrictEqual(t.year, { sum: 65000, count: 3, missing: 0, flea: 55500 });
+  assert.deepStrictEqual(t.month, { sum: 9500, count: 1, missing: 0, flea: 30500, fleaCount: 1 });
+  assert.deepStrictEqual(t.year, { sum: 9500, count: 1, missing: 0, flea: 55500, fleaCount: 2 });
 });

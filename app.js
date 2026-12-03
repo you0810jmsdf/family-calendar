@@ -2,7 +2,7 @@
 'use strict';
 
 // 端末でどの版が動いているか確認できるよう、設定画面の最下部に表示する
-const APP_VERSION = 'v48';
+const APP_VERSION = 'v49';
 
 const API_URL = 'https://script.google.com/macros/s/AKfycbyZ87FzDagftCc9Dcw-L-d_3uqjK1VqyLJsck3y2pToaeOyDJxdyvfd02NZl_cQBmU/exec';
 const LS_KEY = 'famcal_key';
@@ -245,15 +245,17 @@ function orderAmount(ev) {
 
 // フリマ（メルカリ個人・ラクマ・PayPayフリマ等）で売った受注か。同期（オーダー進捗GAS family_calendar_sync.js の FC_FLEA_RE）が
 // 金額行の後ろに「（フリマ）」を付ける（2026-12-03 事業主決定：フリマは別に表示）。⛔ 書式を変えるときは同期側も直す
+// フリマで売った品は受注製作でも作家が試用した中古品の扱い（事業主 2026-12-03）。受注の売上とは合算しない
 function orderIsFlea(ev) {
   return /金額[:：]\s*[\d,]+\s*円（フリマ）/.test((ev && ev['メモ']) || '');
 }
 
 // 表示中の月（ym='2026-12'）と年（'2026'）の売上合計。
-// 戻り値: { month: {sum, count, missing, flea}, year: {...} }（missing＝完了しているが金額が未入力の件数・flea＝sum のうちフリマ分の金額）
+// 戻り値: { month: {sum, count, missing, flea, fleaCount}, year: {...} }
+//   sum・count＝受注の売上（フリマを除く）／flea・fleaCount＝フリマ（中古品・作家試用）の分／missing＝完了しているが金額が未入力の件数
 function orderSalesTotals(events, ym) {
   const yy = ym.slice(0, 4);
-  const t = { month: { sum: 0, count: 0, missing: 0, flea: 0 }, year: { sum: 0, count: 0, missing: 0, flea: 0 } };
+  const t = { month: { sum: 0, count: 0, missing: 0, flea: 0, fleaCount: 0 }, year: { sum: 0, count: 0, missing: 0, flea: 0, fleaCount: 0 } };
   (events || []).forEach((ev) => {
     if (!isOrderEvent(ev) || ORDER_DONE_STATUSES.indexOf(orderStatus(ev)) < 0) return;
     const end = String(ev['終了日'] || ev['開始日'] || '');
@@ -263,7 +265,8 @@ function orderSalesTotals(events, ym) {
     const buckets = end.slice(0, 7) === ym ? [t.year, t.month] : [t.year];
     buckets.forEach((b) => {
       if (amt == null) b.missing++;
-      else { b.sum += amt; b.count++; if (flea) b.flea += amt; }
+      else if (flea) { b.flea += amt; b.fleaCount++; }
+      else { b.sum += amt; b.count++; }
     });
   });
   return t;
@@ -282,11 +285,11 @@ function renderOrderSalesBar() {
   const t = orderSalesTotals(state.events, ym);
   const item = (label, b) => `<span class="order-sales-item">${label} <b>${yen(b.sum)}</b>` +
     ` <span class="order-sales-sub">（${b.count}件）</span>` +
-    (b.flea ? ` <span class="order-sales-flea">うちフリマ ${yen(b.flea)}</span>` : '') +
+    (b.fleaCount ? ` <span class="order-sales-flea">＋フリマ（中古・作家試用） ${yen(b.flea)}（${b.fleaCount}件）</span>` : '') +
     (b.missing ? ` <span class="order-sales-missing">金額未入力 ${b.missing}件</span>` : '') + '</span>';
   bar.innerHTML = '<span class="order-sales-item">💴 売上</span>' +
     item(`${state.month + 1}月`, t.month) + item(`${state.year}年`, t.year);
-  bar.title = '完了・お渡し・発送済みの受注を、その日の月で数えています（税込）。「うちフリマ」はメルカリ（個人）・ラクマ・PayPayフリマ等で売った分';
+  bar.title = '完了・お渡し・発送済みの受注を、その日の月で数えています（税込）。フリマ（メルカリ個人・ラクマ・PayPayフリマ等）で売った分は作家が試用した中古品の扱いのため、売上に含めず別に出しています';
 }
 
 // 受注チップを押したときの次の状態（通常 → 受注だけ → 受注を隠す → 通常）
