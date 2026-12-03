@@ -651,8 +651,8 @@ const loadSales = () => new Function(
   "const ORDER_SOURCE = 'orderprogress';\n" +
   "const ORDER_DONE_STATUSES = ['お渡し済み', '作業完了', '受領評価済', '発送済み'];\n" +
   pickFunction('isOrderEvent') + '\n' + pickFunction('orderStatus') + '\n' +
-  pickFunction('orderAmount') + '\n' + pickFunction('orderSalesTotals') + '\n' +
-  'return { orderAmount, orderSalesTotals };')();
+  pickFunction('orderAmount') + '\n' + pickFunction('orderIsFlea') + '\n' + pickFunction('orderSalesTotals') + '\n' +
+  'return { orderAmount, orderIsFlea, orderSalesTotals };')();
 
 test('orderAmount: メモの「金額: 38,000円」を数字で読む（無ければ null）', () => {
   const { orderAmount } = loadSales();
@@ -678,8 +678,22 @@ test('orderSalesTotals: 完了した受注だけを終了日の月・年で数�
     ev('お渡し済み', '2026-12-06', '5,000', 'gcal'), // 受注でない予定 → 数えない
   ];
   const t = orderSalesTotals(events, '2026-12');
-  assert.deepStrictEqual(t.month, { sum: 50000, count: 2, missing: 1 });
-  assert.deepStrictEqual(t.year, { sum: 100000, count: 3, missing: 1 });
-  assert.deepStrictEqual(orderSalesTotals(events, '2026-11').month, { sum: 50000, count: 1, missing: 0 });
-  assert.deepStrictEqual(orderSalesTotals([], '2026-12').year, { sum: 0, count: 0, missing: 0 });
+  assert.deepStrictEqual(t.month, { sum: 50000, count: 2, missing: 1, flea: 0 });
+  assert.deepStrictEqual(t.year, { sum: 100000, count: 3, missing: 1, flea: 0 });
+  assert.deepStrictEqual(orderSalesTotals(events, '2026-11').month, { sum: 50000, count: 1, missing: 0, flea: 0 });
+  assert.deepStrictEqual(orderSalesTotals([], '2026-12').year, { sum: 0, count: 0, missing: 0, flea: 0 });
+});
+
+test('orderIsFlea・orderSalesTotals: 金額行の「（フリマ）」を読み、合計に含めたうえでフリマ分を別に数える', () => {
+  const { orderAmount, orderIsFlea, orderSalesTotals } = loadSales();
+  const flea = { '取込元': 'orderprogress', '開始日': '2026-12-01', '終了日': '2026-12-02', 'メモ': 'ステータス: お渡し済み\n金額: 30,500円（フリマ）' };
+  const shop = { '取込元': 'orderprogress', '開始日': '2026-12-01', '終了日': '2026-12-03', 'メモ': 'ステータス: お渡し済み\n金額: 9,500円' };
+  const old = { '取込元': 'orderprogress', '開始日': '2026-10-01', '終了日': '2026-10-29', 'メモ': 'ステータス: お渡し済み\n金額: 25,000円（フリマ）' };
+  assert.strictEqual(orderAmount(flea), 30500);   // 印が付いても金額は読める
+  assert.strictEqual(orderIsFlea(flea), true);
+  assert.strictEqual(orderIsFlea(shop), false);
+  assert.strictEqual(orderIsFlea({ 'メモ': 'メルカリで購入\nステータス: お渡し済み' }), false); // 金額行の印だけを見る
+  const t = orderSalesTotals([flea, shop, old], '2026-12');
+  assert.deepStrictEqual(t.month, { sum: 40000, count: 2, missing: 0, flea: 30500 });
+  assert.deepStrictEqual(t.year, { sum: 65000, count: 3, missing: 0, flea: 55500 });
 });

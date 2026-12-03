@@ -188,6 +188,7 @@ body {
 .order-sales-item b { font-size: 15px; color: #3d2f14; font-variant-numeric: tabular-nums; }
 .order-sales-sub { color: #8a7a60; }
 .order-sales-missing { color: #b3541e; }
+.order-sales-flea { color: #c0392b; }
 .ai-photo-btn { margin-top: -4px; }
 .ai-img-preview {
   width: 100%; height: 120px; border-radius: 10px; border: 1px solid var(--line);
