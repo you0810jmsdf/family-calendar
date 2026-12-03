@@ -644,3 +644,42 @@ test('isPhoneLike:スマホとiPadだけ真。PCのブラウザは偽（LINEの�
   assert.strictEqual(f('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edg/131', 0), false);
   assert.strictEqual(f('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edg/131', 10), false);
 });
+
+// ---------- 受注の売上合計（「受注のみ」のときの月・年の合計・2026-12-03）----------
+
+const loadSales = () => new Function(
+  "const ORDER_SOURCE = 'orderprogress';\n" +
+  "const ORDER_DONE_STATUSES = ['お渡し済み', '作業完了', '受領評価済', '発送済み'];\n" +
+  pickFunction('isOrderEvent') + '\n' + pickFunction('orderStatus') + '\n' +
+  pickFunction('orderAmount') + '\n' + pickFunction('orderSalesTotals') + '\n' +
+  'return { orderAmount, orderSalesTotals };')();
+
+test('orderAmount: メモの「金額: 38,000円」を数字で読む（無ければ null）', () => {
+  const { orderAmount } = loadSales();
+  assert.strictEqual(orderAmount({ 'メモ': '品名: 手帳\nステータス: お渡し済み\n金額: 38,000円\n進捗ページ: x' }), 38000);
+  assert.strictEqual(orderAmount({ 'メモ': '金額：1,234,567円' }), 1234567);
+  assert.strictEqual(orderAmount({ 'メモ': 'ステータス: 製作中' }), null);
+  assert.strictEqual(orderAmount({}), null);
+});
+
+test('orderSalesTotals: 完了した受注だけを終了日の月・年で数え、金額なしは未入力として数える', () => {
+  const { orderSalesTotals } = loadSales();
+  const ev = (status, end, amount, src) => ({
+    '取込元': src || 'orderprogress', '開始日': '2026-10-01', '終了日': end,
+    'メモ': 'ステータス: ' + status + (amount != null ? '\n金額: ' + amount + '円' : ''),
+  });
+  const events = [
+    ev('お渡し済み', '2026-12-05', '38,000'),   // 12月・年
+    ev('発送済み', '2026-12-20', '12,000'),     // 12月・年（発送済みも完了）
+    ev('お渡し済み', '2026-12-10', null),       // 12月・金額未入力
+    ev('お渡し済み', '2026-11-30', '50,000'),   // 11月 → 年だけ
+    ev('製作中', '2026-12-03', '99,000'),       // 進行中 → 数えない
+    ev('お渡し済み', '2025-12-05', '70,000'),   // 前年 → 数えない
+    ev('お渡し済み', '2026-12-06', '5,000', 'gcal'), // 受注でない予定 → 数えない
+  ];
+  const t = orderSalesTotals(events, '2026-12');
+  assert.deepStrictEqual(t.month, { sum: 50000, count: 2, missing: 1 });
+  assert.deepStrictEqual(t.year, { sum: 100000, count: 3, missing: 1 });
+  assert.deepStrictEqual(orderSalesTotals(events, '2026-11').month, { sum: 50000, count: 1, missing: 0 });
+  assert.deepStrictEqual(orderSalesTotals([], '2026-12').year, { sum: 0, count: 0, missing: 0 });
+});

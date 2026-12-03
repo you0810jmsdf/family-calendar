@@ -2,7 +2,7 @@
 'use strict';
 
 // 端末でどの版が動いているか確認できるよう、設定画面の最下部に表示する
-const APP_VERSION = 'v46';
+const APP_VERSION = 'v47';
 
 const API_URL = 'https://script.google.com/macros/s/AKfycbyZ87FzDagftCc9Dcw-L-d_3uqjK1VqyLJsck3y2pToaeOyDJxdyvfd02NZl_cQBmU/exec';
 const LS_KEY = 'famcal_key';
@@ -227,6 +227,58 @@ function todayOrderEvents(events, today) {
   return events
     .filter((ev) => isOrderEvent(ev) && ev['開始日'] === today)
     .sort((a, b) => String(a['取込キー'] || a['タイトル']).localeCompare(String(b['取込キー'] || b['タイトル'])));
+}
+
+// ---------- 受注の売上合計（「受注のみ」のときに月表の上へ出す・2026-12-03）----------
+// 数えるのは完了した受注だけ。月は予定の終了日（お渡し・完了・発送の日）で決める（事業主決定B）。
+// ⛔ 値は family_calendar_sync.js の FC_DONE_STATUSES ＋ FC_SHIPPED_STATUSES とそろえる
+const ORDER_DONE_STATUSES = ['お渡し済み', '作業完了', '受領評価済', '発送済み'];
+
+// 受注の金額（税込・円）。同期が予定のメモに「金額: 38,000円」と書く。無ければ null
+// （書き手は family_calendar_sync.js。この書式を変えるときは両方そろえる）
+function orderAmount(ev) {
+  const m = /金額[:：]\s*([\d,]+)\s*円/.exec((ev && ev['メモ']) || '');
+  if (!m) return null;
+  const n = Number(m[1].replace(/,/g, ''));
+  return isFinite(n) ? n : null;
+}
+
+// 表示中の月（ym='2026-12'）と年（'2026'）の売上合計。
+// 戻り値: { month: {sum, count, missing}, year: {sum, count, missing} }（missing＝完了しているが金額が未入力の件数）
+function orderSalesTotals(events, ym) {
+  const yy = ym.slice(0, 4);
+  const t = { month: { sum: 0, count: 0, missing: 0 }, year: { sum: 0, count: 0, missing: 0 } };
+  (events || []).forEach((ev) => {
+    if (!isOrderEvent(ev) || ORDER_DONE_STATUSES.indexOf(orderStatus(ev)) < 0) return;
+    const end = String(ev['終了日'] || ev['開始日'] || '');
+    if (end.slice(0, 4) !== yy) return;
+    const amt = orderAmount(ev);
+    const buckets = end.slice(0, 7) === ym ? [t.year, t.month] : [t.year];
+    buckets.forEach((b) => {
+      if (amt == null) b.missing++;
+      else { b.sum += amt; b.count++; }
+    });
+  });
+  return t;
+}
+
+const yen = (n) => '¥' + Number(n || 0).toLocaleString('ja-JP');
+
+// 月表の上の売上合計の1行帯。「受注のみ」のときだけ出す（家族の予定を見ているときは出さない）
+function renderOrderSalesBar() {
+  const bar = $('orderSalesBar');
+  if (!bar) return;
+  const show = state.ordersMode === 'only';
+  bar.classList.toggle('hidden', !show);
+  if (!show) { bar.innerHTML = ''; return; }
+  const ym = `${state.year}-${pad(state.month + 1)}`;
+  const t = orderSalesTotals(state.events, ym);
+  const item = (label, b) => `<span class="order-sales-item">${label} <b>${yen(b.sum)}</b>` +
+    ` <span class="order-sales-sub">（${b.count}件）</span>` +
+    (b.missing ? ` <span class="order-sales-missing">金額未入力 ${b.missing}件</span>` : '') + '</span>';
+  bar.innerHTML = '<span class="order-sales-item">💴 売上</span>' +
+    item(`${state.month + 1}月`, t.month) + item(`${state.year}年`, t.year);
+  bar.title = '完了・お渡し・発送済みの受注を、その日の月で数えています（税込）';
 }
 
 // 受注チップを押したときの次の状態（通常 → 受注だけ → 受注を隠す → 通常）
@@ -459,7 +511,8 @@ function renderGrid() {
   // 予定が変わるたびに必ずここを通るので、やることの件数もあわせて出し直す
   renderTodoBadge();
   renderHiddenNotice();
-  renderOrderTodayBar(); // 月表の高さの計測より前に出し入れする
+  renderOrderSalesBar(); // 月表の高さの計測より前に出し入れする
+  renderOrderTodayBar(); // 同上
   const grid = $('monthGrid');
   grid.innerHTML = '';
   const first = new Date(state.year, state.month, 1);
