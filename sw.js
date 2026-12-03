@@ -1,5 +1,5 @@
 /* 家族カレンダー Service Worker（アプリシェルのキャッシュ） */
-const CACHE = 'famcal-v49';
+const CACHE = 'famcal-v50';
 const SHELL = ['./', './index.html', './styles.css', './app.js', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {

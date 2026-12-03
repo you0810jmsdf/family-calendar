@@ -2,7 +2,7 @@
 'use strict';
 
 // 端末でどの版が動いているか確認できるよう、設定画面の最下部に表示する
-const APP_VERSION = 'v49';
+const APP_VERSION = 'v50';
 
 const API_URL = 'https://script.google.com/macros/s/AKfycbyZ87FzDagftCc9Dcw-L-d_3uqjK1VqyLJsck3y2pToaeOyDJxdyvfd02NZl_cQBmU/exec';
 const LS_KEY = 'famcal_key';
@@ -13,6 +13,7 @@ const state = {
   key: readKeyFast(),
   members: [],
   events: [],
+  orderSums: [],   // 売上の月まとめ（1〜3月・画面に出さない）
   settings: {},
   year: 0,
   month: 0, // 0-11
@@ -103,7 +104,11 @@ async function api(action, payload = {}) {
 // 「保存した時刻」が今に変わり、古いデータが新しく見えてしまうため書き戻さない
 function applyData(data, fromCache) {
   if (data.members) state.members = data.members;
-  if (data.events) state.events = data.events;
+  if (data.events) {
+    // 売上の月まとめ（1〜3月）は画面に出さず、売上合計にだけ使う
+    state.orderSums = data.events.filter(isOrderSumEvent);
+    state.events = data.events.filter((ev) => !isOrderSumEvent(ev));
+  }
   if (data.settings) state.settings = data.settings;
   if (fromCache) return;
   // 端末の控えは、起動時に最初に出す表示と、読み込み失敗時の予備に使う。このサイト（github.io）は他のツールと
@@ -111,7 +116,7 @@ function applyData(data, fromCache) {
   // ここで例外を出すと、サーバーには保存できたのに「エラー」と表示されてしまう
   try {
     localStorage.setItem(LS_CACHE, JSON.stringify({
-      members: state.members, events: state.events, settings: state.settings,
+      members: state.members, events: state.events.concat(state.orderSums), settings: state.settings,
       savedAt: Date.now(),
     }));
   } catch (e) {
@@ -250,6 +255,22 @@ function orderIsFlea(ev) {
   return /金額[:：]\s*[\d,]+\s*円（フリマ）/.test((ev && ev['メモ']) || '');
 }
 
+// オーダー進捗より前（1〜3月）の売上の月まとめ。同期（family_calendar_sync.js の FC_PRE_MONTH_SUMS）が
+// id「op-sum-年-月」・メモ「ステータス: 月まとめ／金額: …円／件数: n／フリマ: …円 n件」で入れる。画面には描かず売上合計にだけ足す
+// （金額を公開リポジトリに置かないため・2026-12-03 事業主決定A）。⛔ 書式を変えるときは同期側も直す
+function isOrderSumEvent(ev) {
+  return isOrderEvent(ev) && String(ev.id || '').indexOf('op-sum-') === 0;
+}
+
+function orderSumValues(ev) {
+  const memo = (ev && ev['メモ']) || '';
+  const num = (re) => { const m = re.exec(memo); return m ? Number(m[1].replace(/,/g, '')) || 0 : 0; };
+  return {
+    sum: num(/金額[:：]\s*([\d,]+)\s*円/), count: num(/件数[:：]\s*([\d,]+)/),
+    flea: num(/フリマ[:：]\s*([\d,]+)\s*円/), fleaCount: num(/フリマ[:：]\s*[\d,]+\s*円\s*([\d,]+)\s*件/),
+  };
+}
+
 // 表示中の月（ym='2026-12'）と年（'2026'）の売上合計。
 // 戻り値: { month: {sum, count, missing, flea, fleaCount}, year: {...} }
 //   sum・count＝受注の売上（フリマを除く）／flea・fleaCount＝フリマ（中古品・作家試用）の分／missing＝完了しているが金額が未入力の件数
@@ -257,6 +278,15 @@ function orderSalesTotals(events, ym) {
   const yy = ym.slice(0, 4);
   const t = { month: { sum: 0, count: 0, missing: 0, flea: 0, fleaCount: 0 }, year: { sum: 0, count: 0, missing: 0, flea: 0, fleaCount: 0 } };
   (events || []).forEach((ev) => {
+    if (isOrderSumEvent(ev)) {
+      const end = String(ev['終了日'] || ev['開始日'] || '');
+      if (end.slice(0, 4) !== yy) return;
+      const v = orderSumValues(ev);
+      (end.slice(0, 7) === ym ? [t.year, t.month] : [t.year]).forEach((b) => {
+        b.sum += v.sum; b.count += v.count; b.flea += v.flea; b.fleaCount += v.fleaCount;
+      });
+      return;
+    }
     if (!isOrderEvent(ev) || ORDER_DONE_STATUSES.indexOf(orderStatus(ev)) < 0) return;
     const end = String(ev['終了日'] || ev['開始日'] || '');
     if (end.slice(0, 4) !== yy) return;
@@ -282,14 +312,14 @@ function renderOrderSalesBar() {
   bar.classList.toggle('hidden', !show);
   if (!show) { bar.innerHTML = ''; return; }
   const ym = `${state.year}-${pad(state.month + 1)}`;
-  const t = orderSalesTotals(state.events, ym);
+  const t = orderSalesTotals(state.events.concat(state.orderSums || []), ym);
   const item = (label, b) => `<span class="order-sales-item">${label} <b>${yen(b.sum)}</b>` +
     ` <span class="order-sales-sub">（${b.count}件）</span>` +
     (b.fleaCount ? ` <span class="order-sales-flea">＋フリマ（中古・作家試用） ${yen(b.flea)}（${b.fleaCount}件）</span>` : '') +
     (b.missing ? ` <span class="order-sales-missing">金額未入力 ${b.missing}件</span>` : '') + '</span>';
   bar.innerHTML = '<span class="order-sales-item">💴 売上</span>' +
     item(`${state.month + 1}月`, t.month) + item(`${state.year}年`, t.year);
-  bar.title = '完了・お渡し・発送済みの受注を、その日の月で数えています（税込）。フリマ（メルカリ個人・ラクマ・PayPayフリマ等）で売った分は作家が試用した中古品の扱いのため、売上に含めず別に出しています';
+  bar.title = '完了・お渡し・発送済みの受注を、その日の月で数えています（税込）。1〜3月はオーダー進捗より前のため、売上ダッシュボードの注文の月の集計を足しています。フリマ（メルカリ個人・ラクマ・PayPayフリマ等）で売った分は作家が試用した中古品の扱いのため、売上に含めず別に出しています';
 }
 
 // 受注チップを押したときの次の状態（通常 → 受注だけ → 受注を隠す → 通常）

@@ -238,6 +238,7 @@ test('applyData: 端末の保存領域がいっぱいでも例外を出さず、
   };
   const st = { members: [], events: [], settings: {} };
   const { applyData } = new Function('state', 'localStorage', 'LS_CACHE',
+    "const ORDER_SOURCE = 'orderprogress';\n" + pickFunction('isOrderEvent') + '\n' + pickFunction('isOrderSumEvent') + '\n' +
     pickFunction('applyData') + '\nreturn { applyData };')(st, fullStorage, 'famcal_cache');
   assert.doesNotThrow(() => applyData({ events: [{ id: 'a' }] }));
   assert.deepStrictEqual(st.events, [{ id: 'a' }]);
@@ -651,8 +652,9 @@ const loadSales = () => new Function(
   "const ORDER_SOURCE = 'orderprogress';\n" +
   "const ORDER_DONE_STATUSES = ['お渡し済み', '作業完了', '受領評価済', '発送済み'];\n" +
   pickFunction('isOrderEvent') + '\n' + pickFunction('orderStatus') + '\n' +
-  pickFunction('orderAmount') + '\n' + pickFunction('orderIsFlea') + '\n' + pickFunction('orderSalesTotals') + '\n' +
-  'return { orderAmount, orderIsFlea, orderSalesTotals };')();
+  pickFunction('orderAmount') + '\n' + pickFunction('orderIsFlea') + '\n' +
+  pickFunction('isOrderSumEvent') + '\n' + pickFunction('orderSumValues') + '\n' + pickFunction('orderSalesTotals') + '\n' +
+  'return { orderAmount, orderIsFlea, isOrderSumEvent, orderSalesTotals };')();
 
 test('orderAmount: メモの「金額: 38,000円」を数字で読む（無ければ null）', () => {
   const { orderAmount } = loadSales();
@@ -696,4 +698,20 @@ test('orderIsFlea・orderSalesTotals: 金額行の「（フリマ）」を読み
   const t = orderSalesTotals([flea, shop, old], '2026-12');
   assert.deepStrictEqual(t.month, { sum: 9500, count: 1, missing: 0, flea: 30500, fleaCount: 1 });
   assert.deepStrictEqual(t.year, { sum: 9500, count: 1, missing: 0, flea: 55500, fleaCount: 2 });
+});
+
+test('isOrderSumEvent・orderSalesTotals: 1〜3月の月まとめ（op-sum-）は売上とフリマにそのまま足し、未入力には数えない', () => {
+  const { isOrderSumEvent, orderSalesTotals } = loadSales();
+  const sum = (ym, date, s, c, f, fc) => ({ id: 'op-sum-' + ym, '取込元': 'orderprogress', '開始日': date, '終了日': date,
+    'メモ': 'ステータス: 月まとめ\n金額: ' + s + '円\n件数: ' + c + '\nフリマ: ' + f + '円 ' + fc + '件\n出典: 売上ダッシュボード（注文の月）' });
+  const jan = sum('2026-01', '2026-01-31', '102,820', 15, '30,000', 5);
+  const feb = sum('2026-02', '2026-02-28', '261,620', 15, '69,200', 12);
+  const dec = { id: 'op-OP-2612-001', '取込元': 'orderprogress', '開始日': '2026-12-01', '終了日': '2026-12-02', 'メモ': 'ステータス: お渡し済み\n金額: 9,500円' };
+  assert.strictEqual(isOrderSumEvent(jan), true);
+  assert.strictEqual(isOrderSumEvent(dec), false);
+  assert.strictEqual(isOrderSumEvent({ id: 'op-sum-2026-01', '取込元': 'gcal' }), false);  // 受注の印が無ければ違う
+  const t = orderSalesTotals([jan, feb, dec], '2026-01');
+  assert.deepStrictEqual(t.month, { sum: 102820, count: 15, missing: 0, flea: 30000, fleaCount: 5 });
+  assert.deepStrictEqual(t.year, { sum: 102820 + 261620 + 9500, count: 31, missing: 0, flea: 99200, fleaCount: 17 });
+  assert.deepStrictEqual(orderSalesTotals([jan], '2025-01').year, { sum: 0, count: 0, missing: 0, flea: 0, fleaCount: 0 });
 });
