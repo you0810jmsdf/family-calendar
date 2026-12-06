@@ -382,6 +382,7 @@ const loadWait = (state) => new Function('state',
   pickFunction('isHoliday') + '\n' + pickFunction('isOrderEvent') + '\n' +
   pickFunction('orderStatus') + '\n' + pickFunction('isWaitingOrder') + '\n' +
   pickFunction('memberById') + '\n' + pickFunction('eventColors') + '\n' +
+  pickConst('ABSENT_COLOR') + '\n' + pickFunction('isAbsentEvent') + '\n' +
   pickFunction('eventBackground') + '\n' + pickFunction('orderBackground') + '\n' +
   'return { orderStatus, isWaitingOrder, orderBackground, ORDER_WAITING_COLOR };')(state);
 
@@ -714,4 +715,20 @@ test('isOrderSumEvent・orderSalesTotals: 1〜3月の月まとめ（op-sum-）�
   assert.deepStrictEqual(t.month, { sum: 102820 + 30000, count: 20, missing: 0, flea: 30000, fleaCount: 5 });
   assert.deepStrictEqual(t.year, { sum: 102820 + 261620 + 9500 + 99200, count: 48, missing: 0, flea: 99200, fleaCount: 17 });
   assert.deepStrictEqual(orderSalesTotals([jan], '2025-01').year, { sum: 0, count: 0, missing: 0, flea: 0, fleaCount: 0 });
+});
+
+// 【不参加】で始まる予定は灰色（v53・2026-12-06）
+test('【不参加】で始まる予定はメンバーの色でなく灰色になる', () => {
+  const f = new Function(
+    pickFunction('isAbsentEvent') + '\n' +
+    "const ABSENT_COLOR = '#9e9e9e';\n" +
+    'const eventColors = () => ["#4a7cf0", "#e22400"];\n' +
+    pickFunction('eventBackground') + '\n' +
+    'return { isAbsentEvent, eventBackground };'
+  )();
+  assert.strictEqual(f.eventBackground({ 'タイトル': '【不参加】空き店舗 第2回' }), '#9e9e9e');
+  assert.strictEqual(f.eventBackground({ 'タイトル': ' 【不参加】前に空白' }), '#9e9e9e');
+  assert.match(f.eventBackground({ 'タイトル': '空き店舗 第2回【不参加】' }), /linear-gradient/);
+  assert.strictEqual(f.isAbsentEvent({}), false);
+  assert.strictEqual(f.isAbsentEvent(null), false);
 });

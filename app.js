@@ -2,7 +2,7 @@
 'use strict';
 
 // 端末でどの版が動いているか確認できるよう、設定画面の最下部に表示する
-const APP_VERSION = 'v52';
+const APP_VERSION = 'v53';
 
 const API_URL = 'https://script.google.com/macros/s/AKfycbyZ87FzDagftCc9Dcw-L-d_3uqjK1VqyLJsck3y2pToaeOyDJxdyvfd02NZl_cQBmU/exec';
 const LS_KEY = 'famcal_key';
@@ -354,7 +354,14 @@ function eventColors(ev) {
 }
 
 // 複数人に関係する予定は、関係する家族の色を並べた帯にして一目で分かるようにする
+// タイトルが【不参加】で始まる予定は、メンバーの色でなく灰色で出す（出ない予定を残したまま目立たせない・2026-12-06 事業主決定A・v53）
+const ABSENT_COLOR = '#9e9e9e';
+function isAbsentEvent(ev) {
+  return String((ev && ev['タイトル']) || '').trim().startsWith('【不参加】');
+}
+
 function eventBackground(ev, dir) {
+  if (isAbsentEvent(ev)) return ABSENT_COLOR;
   const cols = eventColors(ev);
   if (cols.length === 1) return cols[0];
   const step = 100 / cols.length;
