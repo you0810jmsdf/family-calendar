@@ -271,13 +271,37 @@ function orderSumValues(ev) {
   };
 }
 
+// 講師謝礼（ジョイフル本田）の入金（2026-12-11 事業主指示）。監理部\post_lecture_fees_famcal.py が振込明細書から、
+// 入金日に id「lec-YYYYMMDD」・取込元「lecture」の予定を入れる。メモ1行目「金額: 11,103円（講師謝礼）」は
+// 当月支払額（源泉を引く前・帳簿の売上と同じ・事業主決定A）。⛔ 書式を変えるときは書き手も直す
+const LECTURE_SOURCE = 'lecture';
+function isLectureEvent(ev) {
+  return !!ev && ev['取込元'] === LECTURE_SOURCE;
+}
+
+function lectureAmount(ev) {
+  const m = /金額[:：]\s*([\d,]+)\s*円（講師謝礼）/.exec((ev && ev['メモ']) || '');
+  return m ? Number(m[1].replace(/,/g, '')) : null;
+}
+
 // 表示中の月（ym='2026-12'）と年（'2026'）の売上合計。
-// 戻り値: { month: {sum, count, missing, flea, fleaCount}, year: {...} }
-//   sum・count＝売上（フリマを含む）／flea・fleaCount＝そのうちフリマの分／missing＝完了しているが金額が未入力の件数
+// 戻り値: { month: {sum, count, missing, flea, fleaCount, lecture, lectureCount}, year: {...} }
+//   sum・count＝売上（フリマ・講師謝礼を含む）／flea・fleaCount＝そのうちフリマの分／lecture・lectureCount＝そのうち講師謝礼（入金日の月）
+//   missing＝完了しているが金額が未入力の件数
 function orderSalesTotals(events, ym) {
   const yy = ym.slice(0, 4);
-  const t = { month: { sum: 0, count: 0, missing: 0, flea: 0, fleaCount: 0 }, year: { sum: 0, count: 0, missing: 0, flea: 0, fleaCount: 0 } };
+  const zero = () => ({ sum: 0, count: 0, missing: 0, flea: 0, fleaCount: 0, lecture: 0, lectureCount: 0 });
+  const t = { month: zero(), year: zero() };
   (events || []).forEach((ev) => {
+    if (isLectureEvent(ev)) {
+      const day = String(ev['開始日'] || '');
+      const amt = lectureAmount(ev);
+      if (day.slice(0, 4) !== yy || amt == null) return;
+      (day.slice(0, 7) === ym ? [t.year, t.month] : [t.year]).forEach((b) => {
+        b.sum += amt; b.count++; b.lecture += amt; b.lectureCount++;
+      });
+      return;
+    }
     if (isOrderSumEvent(ev)) {
       const end = String(ev['終了日'] || ev['開始日'] || '');
       if (end.slice(0, 4) !== yy) return;
@@ -319,10 +343,11 @@ function renderOrderSalesBar() {
   const item = (label, b) => `<span class="order-sales-item">${label} <b>${yen(b.sum)}</b>` +
     ` <span class="order-sales-sub">（${b.count}件）</span>` +
     (b.fleaCount ? ` <span class="order-sales-flea">うちフリマ ${yen(b.flea)}（${b.fleaCount}件）</span>` : '') +
+    (b.lectureCount ? ` <span class="order-sales-lecture">うち講師謝礼 ${yen(b.lecture)}（${b.lectureCount}回）</span>` : '') +
     (b.missing ? ` <span class="order-sales-missing">金額未入力 ${b.missing}件</span>` : '') + '</span>';
   bar.innerHTML = '<span class="order-sales-item">💴 売上</span>' +
     item(`${state.month + 1}月`, t.month) + item(`${state.year}年`, t.year);
-  bar.title = '完了・お渡し・発送済みの受注を、その日の月で数えています（税込）。1〜3月はオーダー進捗より前のため、売上ダッシュボードの注文の月の集計を足しています。フリマ（メルカリ個人・ラクマ・PayPayフリマ等）で売った分も合計に含み、「うちフリマ」にその内訳を出しています';
+  bar.title = '完了・お渡し・発送済みの受注を、その日の月で数えています（税込）。1〜3月はオーダー進捗より前のため、売上ダッシュボードの注文の月の集計を足しています。フリマ（メルカリ個人・ラクマ・PayPayフリマ等）で売った分も合計に含み、「うちフリマ」にその内訳を出しています。講師謝礼（ジョイフル本田）は入金日の月に、源泉所得税を引く前の当月支払額で足し、「うち講師謝礼」に出しています';
 }
 
 // 受注チップを押したときの次の状態（通常 → 受注だけ → 受注を隠す → 通常）
@@ -332,9 +357,10 @@ function nextOrdersMode(mode) {
 
 function isEventVisible(ev) {
   // 「受注だけ」のときは、私的な予定・祝日・家族の絞り込みに関係なく受注だけを出す
-  if (state.ordersMode === 'only') return isOrderEvent(ev);
+  // 講師謝礼の入金（取込元=lecture）も事業の予定として受注と同じに扱う（受注のみで出す・受注を隠すで隠す・2026-12-11）
+  if (state.ordersMode === 'only') return isOrderEvent(ev) || isLectureEvent(ev);
   if (isHoliday(ev)) return state.showHolidays;
-  if (isOrderEvent(ev) && state.ordersMode === 'off') return false;
+  if ((isOrderEvent(ev) || isLectureEvent(ev)) && state.ordersMode === 'off') return false;
   const ids = (ev['メンバー'] || '').split(',').filter(String);
   if (ids.length === 0) return true;
   return ids.some((id) => !state.hidden.has(id));

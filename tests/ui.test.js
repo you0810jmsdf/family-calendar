@@ -336,9 +336,10 @@ test('nextOrdersMode: 通常 → 受注だけ → 受注を隠す → 通常 と
 
 test('isEventVisible: 受注だけ／通常／受注を隠す の3状態で、私的な予定・祝日・受注の出方が変わる', () => {
   const make = (state) => new Function('state',
-    "const HOLIDAY_MEMBER = '__holiday__';\nconst ORDER_SOURCE = 'orderprogress';\n" +
-    pickFunction('isHoliday') + '\n' + pickFunction('isOrderEvent') + '\n' +
+    "const HOLIDAY_MEMBER = '__holiday__';\nconst ORDER_SOURCE = 'orderprogress';\nconst LECTURE_SOURCE = 'lecture';\n" +
+    pickFunction('isHoliday') + '\n' + pickFunction('isOrderEvent') + '\n' + pickFunction('isLectureEvent') + '\n' +
     pickFunction('isEventVisible') + '\nreturn isEventVisible;')(state);
+  const lecture = { 'メンバー': '', '取込元': 'lecture' };   // 講師謝礼の入金（受注と同じ扱い・2026-12-11）
   const order = { 'メンバー': 'yu', '取込元': 'orderprogress' };
   const priv = { 'メンバー': 'yu', '取込元': '' };
   const other = { 'メンバー': 'chie', '取込元': '' };
@@ -365,6 +366,11 @@ test('isEventVisible: 受注だけ／通常／受注を隠す の3状態で、�
   const off = make({ ordersMode: 'off', showHolidays: true, hidden: new Set() });
   assert.strictEqual(off(order), false);
   assert.strictEqual(off(priv), true);
+
+  // 講師謝礼の入金: 受注だけで出る・通常で出る・受注を隠すで消える
+  assert.strictEqual(only(lecture), true);
+  assert.strictEqual(show(lecture), true);
+  assert.strictEqual(off(lecture), false);
 });
 
 // ---------- 受注の状態（相談だけ・返事待ちは黄色）----------
@@ -651,11 +657,13 @@ test('isPhoneLike:スマホとiPadだけ真。PCのブラウザは偽（LINEの�
 
 const loadSales = () => new Function(
   "const ORDER_SOURCE = 'orderprogress';\n" +
+  "const LECTURE_SOURCE = 'lecture';\n" +
   "const ORDER_DONE_STATUSES = ['お渡し済み', '作業完了', '受領評価済', '発送済み'];\n" +
   pickFunction('isOrderEvent') + '\n' + pickFunction('orderStatus') + '\n' +
   pickFunction('orderAmount') + '\n' + pickFunction('orderIsFlea') + '\n' +
   pickFunction('isOrderSumEvent') + '\n' + pickFunction('orderSumValues') + '\n' + pickFunction('orderSalesTotals') + '\n' +
-  'return { orderAmount, orderIsFlea, isOrderSumEvent, orderSalesTotals };')();
+  pickFunction('isLectureEvent') + '\n' + pickFunction('lectureAmount') + '\n' +
+  'return { orderAmount, orderIsFlea, isOrderSumEvent, orderSalesTotals, isLectureEvent, lectureAmount };')();
 
 test('orderAmount: メモの「金額: 38,000円」を数字で読む（無ければ null）', () => {
   const { orderAmount } = loadSales();
@@ -681,10 +689,10 @@ test('orderSalesTotals: 完了した受注だけを終了日の月・年で数�
     ev('お渡し済み', '2026-12-06', '5,000', 'gcal'), // 受注でない予定 → 数えない
   ];
   const t = orderSalesTotals(events, '2026-12');
-  assert.deepStrictEqual(t.month, { sum: 50000, count: 2, missing: 1, flea: 0, fleaCount: 0 });
-  assert.deepStrictEqual(t.year, { sum: 100000, count: 3, missing: 1, flea: 0, fleaCount: 0 });
-  assert.deepStrictEqual(orderSalesTotals(events, '2026-11').month, { sum: 50000, count: 1, missing: 0, flea: 0, fleaCount: 0 });
-  assert.deepStrictEqual(orderSalesTotals([], '2026-12').year, { sum: 0, count: 0, missing: 0, flea: 0, fleaCount: 0 });
+  assert.deepStrictEqual(t.month, { sum: 50000, count: 2, missing: 1, flea: 0, fleaCount: 0, lecture: 0, lectureCount: 0 });
+  assert.deepStrictEqual(t.year, { sum: 100000, count: 3, missing: 1, flea: 0, fleaCount: 0, lecture: 0, lectureCount: 0 });
+  assert.deepStrictEqual(orderSalesTotals(events, '2026-11').month, { sum: 50000, count: 1, missing: 0, flea: 0, fleaCount: 0, lecture: 0, lectureCount: 0 });
+  assert.deepStrictEqual(orderSalesTotals([], '2026-12').year, { sum: 0, count: 0, missing: 0, flea: 0, fleaCount: 0, lecture: 0, lectureCount: 0 });
 });
 
 test('orderIsFlea・orderSalesTotals: 金額行の「（フリマ）」を読み、フリマも売上に含めたうえで「うちフリマ」を数える', () => {
@@ -697,8 +705,8 @@ test('orderIsFlea・orderSalesTotals: 金額行の「（フリマ）」を読み
   assert.strictEqual(orderIsFlea(shop), false);
   assert.strictEqual(orderIsFlea({ 'メモ': 'メルカリで購入\nステータス: お渡し済み' }), false); // 金額行の印だけを見る
   const t = orderSalesTotals([flea, shop, old], '2026-12');
-  assert.deepStrictEqual(t.month, { sum: 40000, count: 2, missing: 0, flea: 30500, fleaCount: 1 });
-  assert.deepStrictEqual(t.year, { sum: 65000, count: 3, missing: 0, flea: 55500, fleaCount: 2 });
+  assert.deepStrictEqual(t.month, { sum: 40000, count: 2, missing: 0, flea: 30500, fleaCount: 1, lecture: 0, lectureCount: 0 });
+  assert.deepStrictEqual(t.year, { sum: 65000, count: 3, missing: 0, flea: 55500, fleaCount: 2, lecture: 0, lectureCount: 0 });
 });
 
 test('isOrderSumEvent・orderSalesTotals: 1〜3月の月まとめ（op-sum-）は「金額＋フリマ」を売上に足し、未入力には数えない', () => {
@@ -712,9 +720,26 @@ test('isOrderSumEvent・orderSalesTotals: 1〜3月の月まとめ（op-sum-）�
   assert.strictEqual(isOrderSumEvent(dec), false);
   assert.strictEqual(isOrderSumEvent({ id: 'op-sum-2026-01', '取込元': 'gcal' }), false);  // 受注の印が無ければ違う
   const t = orderSalesTotals([jan, feb, dec], '2026-01');
-  assert.deepStrictEqual(t.month, { sum: 102820 + 30000, count: 20, missing: 0, flea: 30000, fleaCount: 5 });
-  assert.deepStrictEqual(t.year, { sum: 102820 + 261620 + 9500 + 99200, count: 48, missing: 0, flea: 99200, fleaCount: 17 });
-  assert.deepStrictEqual(orderSalesTotals([jan], '2025-01').year, { sum: 0, count: 0, missing: 0, flea: 0, fleaCount: 0 });
+  assert.deepStrictEqual(t.month, { sum: 102820 + 30000, count: 20, missing: 0, flea: 30000, fleaCount: 5, lecture: 0, lectureCount: 0 });
+  assert.deepStrictEqual(t.year, { sum: 102820 + 261620 + 9500 + 99200, count: 48, missing: 0, flea: 99200, fleaCount: 17, lecture: 0, lectureCount: 0 });
+  assert.deepStrictEqual(orderSalesTotals([jan], '2025-01').year, { sum: 0, count: 0, missing: 0, flea: 0, fleaCount: 0, lecture: 0, lectureCount: 0 });
+});
+
+test('講師謝礼（取込元 lecture）: 入金日の月で売上に足し、「うち講師謝礼」に数える。受注の未入力には数えない', () => {
+  const { isLectureEvent, lectureAmount, orderSalesTotals } = loadSales();
+  const lec = (d, amt) => ({ id: 'lec-' + d.replace(/-/g, ''), '取込元': 'lecture', '開始日': d, '終了日': d,
+    'メモ': '金額: ' + amt + '円（講師謝礼）\n源泉所得税: 1,030円\n振込額: 10,073円（口座に入る額）' });
+  const dec = lec('2026-12-18', '11,103');
+  const nov = lec('2026-11-20', '18,124');
+  const old = lec('2025-12-19', '20,000');
+  const shop = { '取込元': 'orderprogress', '開始日': '2026-12-01', '終了日': '2026-12-03', 'メモ': 'ステータス: お渡し済み\n金額: 9,500円' };
+  assert.strictEqual(isLectureEvent(dec), true);
+  assert.strictEqual(isLectureEvent(shop), false);
+  assert.strictEqual(lectureAmount(dec), 11103);
+  assert.strictEqual(lectureAmount({ '取込元': 'lecture', 'メモ': '振込額: 10,073円' }), null); // 当月支払額の行だけを読む
+  const t = orderSalesTotals([dec, nov, old, shop], '2026-12');
+  assert.deepStrictEqual(t.month, { sum: 11103 + 9500, count: 2, missing: 0, flea: 0, fleaCount: 0, lecture: 11103, lectureCount: 1 });
+  assert.deepStrictEqual(t.year, { sum: 11103 + 18124 + 9500, count: 3, missing: 0, flea: 0, fleaCount: 0, lecture: 29227, lectureCount: 2 });
 });
 
 // 【不参加】で始まる予定は灰色（v53・2026-12-06）
