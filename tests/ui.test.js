@@ -655,10 +655,14 @@ test('isPhoneLike:スマホとiPadだけ真。PCのブラウザは偽（LINEの�
 
 // ---------- 受注の売上合計（「受注のみ」のときの月・年の合計・2026-12-03）----------
 
+// 見込（まだ完了していない受注）の項目。完了だけの例では全部0（v55）
+const NOP = { pending: 0, pendingCount: 0, pendingMissing: 0, waiting: 0, waitingCount: 0 };
+
 const loadSales = () => new Function(
   "const ORDER_SOURCE = 'orderprogress';\n" +
   "const LECTURE_SOURCE = 'lecture';\n" +
   "const ORDER_DONE_STATUSES = ['お渡し済み', '作業完了', '受領評価済', '発送済み'];\n" +
+  "const ORDER_WAITING_STATUSES = ['相談受付', 'ご連絡先待ち', 'ご連絡待ち'];\n" +
   pickFunction('isOrderEvent') + '\n' + pickFunction('orderStatus') + '\n' +
   pickFunction('orderAmount') + '\n' + pickFunction('orderIsFlea') + '\n' +
   pickFunction('isOrderSumEvent') + '\n' + pickFunction('orderSumValues') + '\n' + pickFunction('orderSalesTotals') + '\n' +
@@ -689,10 +693,11 @@ test('orderSalesTotals: 完了した受注だけを終了日の月・年で数�
     ev('お渡し済み', '2026-12-06', '5,000', 'gcal'), // 受注でない予定 → 数えない
   ];
   const t = orderSalesTotals(events, '2026-12');
-  assert.deepStrictEqual(t.month, { sum: 50000, count: 2, missing: 1, flea: 0, fleaCount: 0, lecture: 0, lectureCount: 0 });
-  assert.deepStrictEqual(t.year, { sum: 100000, count: 3, missing: 1, flea: 0, fleaCount: 0, lecture: 0, lectureCount: 0 });
-  assert.deepStrictEqual(orderSalesTotals(events, '2026-11').month, { sum: 50000, count: 1, missing: 0, flea: 0, fleaCount: 0, lecture: 0, lectureCount: 0 });
-  assert.deepStrictEqual(orderSalesTotals([], '2026-12').year, { sum: 0, count: 0, missing: 0, flea: 0, fleaCount: 0, lecture: 0, lectureCount: 0 });
+  // 製作中の 99,000円は売上に入れず、見込（pending）にだけ入る
+  assert.deepStrictEqual(t.month, { sum: 50000, count: 2, missing: 1, flea: 0, fleaCount: 0, lecture: 0, lectureCount: 0, ...NOP, pending: 99000, pendingCount: 1 });
+  assert.deepStrictEqual(t.year, { sum: 100000, count: 3, missing: 1, flea: 0, fleaCount: 0, lecture: 0, lectureCount: 0, ...NOP, pending: 99000, pendingCount: 1 });
+  assert.deepStrictEqual(orderSalesTotals(events, '2026-11').month, { sum: 50000, count: 1, missing: 0, flea: 0, fleaCount: 0, lecture: 0, lectureCount: 0, ...NOP });
+  assert.deepStrictEqual(orderSalesTotals([], '2026-12').year, { sum: 0, count: 0, missing: 0, flea: 0, fleaCount: 0, lecture: 0, lectureCount: 0, ...NOP });
 });
 
 test('orderIsFlea・orderSalesTotals: 金額行の「（フリマ）」を読み、フリマも売上に含めたうえで「うちフリマ」を数える', () => {
@@ -705,8 +710,8 @@ test('orderIsFlea・orderSalesTotals: 金額行の「（フリマ）」を読み
   assert.strictEqual(orderIsFlea(shop), false);
   assert.strictEqual(orderIsFlea({ 'メモ': 'メルカリで購入\nステータス: お渡し済み' }), false); // 金額行の印だけを見る
   const t = orderSalesTotals([flea, shop, old], '2026-12');
-  assert.deepStrictEqual(t.month, { sum: 40000, count: 2, missing: 0, flea: 30500, fleaCount: 1, lecture: 0, lectureCount: 0 });
-  assert.deepStrictEqual(t.year, { sum: 65000, count: 3, missing: 0, flea: 55500, fleaCount: 2, lecture: 0, lectureCount: 0 });
+  assert.deepStrictEqual(t.month, { sum: 40000, count: 2, missing: 0, flea: 30500, fleaCount: 1, lecture: 0, lectureCount: 0, ...NOP });
+  assert.deepStrictEqual(t.year, { sum: 65000, count: 3, missing: 0, flea: 55500, fleaCount: 2, lecture: 0, lectureCount: 0, ...NOP });
 });
 
 test('isOrderSumEvent・orderSalesTotals: 1〜3月の月まとめ（op-sum-）は「金額＋フリマ」を売上に足し、未入力には数えない', () => {
@@ -720,9 +725,9 @@ test('isOrderSumEvent・orderSalesTotals: 1〜3月の月まとめ（op-sum-）�
   assert.strictEqual(isOrderSumEvent(dec), false);
   assert.strictEqual(isOrderSumEvent({ id: 'op-sum-2026-01', '取込元': 'gcal' }), false);  // 受注の印が無ければ違う
   const t = orderSalesTotals([jan, feb, dec], '2026-01');
-  assert.deepStrictEqual(t.month, { sum: 102820 + 30000, count: 20, missing: 0, flea: 30000, fleaCount: 5, lecture: 0, lectureCount: 0 });
-  assert.deepStrictEqual(t.year, { sum: 102820 + 261620 + 9500 + 99200, count: 48, missing: 0, flea: 99200, fleaCount: 17, lecture: 0, lectureCount: 0 });
-  assert.deepStrictEqual(orderSalesTotals([jan], '2025-01').year, { sum: 0, count: 0, missing: 0, flea: 0, fleaCount: 0, lecture: 0, lectureCount: 0 });
+  assert.deepStrictEqual(t.month, { sum: 102820 + 30000, count: 20, missing: 0, flea: 30000, fleaCount: 5, lecture: 0, lectureCount: 0, ...NOP });
+  assert.deepStrictEqual(t.year, { sum: 102820 + 261620 + 9500 + 99200, count: 48, missing: 0, flea: 99200, fleaCount: 17, lecture: 0, lectureCount: 0, ...NOP });
+  assert.deepStrictEqual(orderSalesTotals([jan], '2025-01').year, { sum: 0, count: 0, missing: 0, flea: 0, fleaCount: 0, lecture: 0, lectureCount: 0, ...NOP });
 });
 
 test('講師謝礼（取込元 lecture）: 入金日の月で売上に足し、「うち講師謝礼」に数える。受注の未入力には数えない', () => {
@@ -738,8 +743,8 @@ test('講師謝礼（取込元 lecture）: 入金日の月で売上に足し、�
   assert.strictEqual(lectureAmount(dec), 11103);
   assert.strictEqual(lectureAmount({ '取込元': 'lecture', 'メモ': '振込額: 10,073円' }), null); // 当月支払額の行だけを読む
   const t = orderSalesTotals([dec, nov, old, shop], '2026-12');
-  assert.deepStrictEqual(t.month, { sum: 11103 + 9500, count: 2, missing: 0, flea: 0, fleaCount: 0, lecture: 11103, lectureCount: 1 });
-  assert.deepStrictEqual(t.year, { sum: 11103 + 18124 + 9500, count: 3, missing: 0, flea: 0, fleaCount: 0, lecture: 29227, lectureCount: 2 });
+  assert.deepStrictEqual(t.month, { sum: 11103 + 9500, count: 2, missing: 0, flea: 0, fleaCount: 0, lecture: 11103, lectureCount: 1, ...NOP });
+  assert.deepStrictEqual(t.year, { sum: 11103 + 18124 + 9500, count: 3, missing: 0, flea: 0, fleaCount: 0, lecture: 29227, lectureCount: 2, ...NOP });
 });
 
 // 【不参加】で始まる予定は灰色（v53・2026-12-06）
@@ -756,4 +761,25 @@ test('【不参加】で始まる予定はメンバーの色でなく灰色に�
   assert.match(f.eventBackground({ 'タイトル': '空き店舗 第2回【不参加】' }), /linear-gradient/);
   assert.strictEqual(f.isAbsentEvent({}), false);
   assert.strictEqual(f.isAbsentEvent(null), false);
+});
+
+test('orderSalesTotals: 見込＝まだ完了していない受注を終了日の月で数え、返事待ちと金額未入力を分ける（v55）', () => {
+  const { orderSalesTotals } = loadSales();
+  const ev = (status, end, amount, flea) => ({
+    '取込元': 'orderprogress', '開始日': '2026-12-01', '終了日': end,
+    'メモ': 'ステータス: ' + status + (amount != null ? '\n金額: ' + amount + '円' + (flea ? '（フリマ）' : '') : ''),
+  });
+  const events = [
+    ev('お渡し済み', '2026-12-05', '10,000'),        // 完了 → 売上
+    ev('完成', '2026-12-17', '24,500'),             // 未完了 → 見込
+    ev('ご連絡待ち', '2026-12-17', '35,000', true),  // 返事待ち（フリマ）→ 見込・うち返事待ち。うちフリマには入れない
+    ev('ご連絡待ち', '2026-12-17', null),           // 返事待ち・金額なし → 見込の金額未入力
+    ev('制作中', '2026-11-20', '8,000'),            // 11月の終了日 → 12月には入らず、年だけ
+    ev('制作中', '2027-01-10', '7,000'),            // 翌年 → 数えない
+  ];
+  const t = orderSalesTotals(events, '2026-12');
+  assert.deepStrictEqual(t.month, { sum: 10000, count: 1, missing: 0, flea: 0, fleaCount: 0, lecture: 0, lectureCount: 0,
+    pending: 59500, pendingCount: 2, pendingMissing: 1, waiting: 35000, waitingCount: 1 });
+  assert.deepStrictEqual(t.year, { sum: 10000, count: 1, missing: 0, flea: 0, fleaCount: 0, lecture: 0, lectureCount: 0,
+    pending: 67500, pendingCount: 3, pendingMissing: 1, waiting: 35000, waitingCount: 1 });
 });
