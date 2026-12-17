@@ -2,7 +2,7 @@
 'use strict';
 
 // 端末でどの版が動いているか確認できるよう、設定画面の最下部に表示する
-const APP_VERSION = 'v53';
+const APP_VERSION = 'v55';
 
 const API_URL = 'https://script.google.com/macros/s/AKfycbyZ87FzDagftCc9Dcw-L-d_3uqjK1VqyLJsck3y2pToaeOyDJxdyvfd02NZl_cQBmU/exec';
 const LS_KEY = 'famcal_key';
@@ -285,12 +285,18 @@ function lectureAmount(ev) {
 }
 
 // 表示中の月（ym='2026-12'）と年（'2026'）の売上合計。
-// 戻り値: { month: {sum, count, missing, flea, fleaCount, lecture, lectureCount}, year: {...} }
+// 戻り値: { month: {sum, count, missing, flea, fleaCount, lecture, lectureCount,
+//                   pending, pendingCount, pendingMissing, waiting, waitingCount}, year: {...} }
 //   sum・count＝売上（フリマ・講師謝礼を含む）／flea・fleaCount＝そのうちフリマの分／lecture・lectureCount＝そのうち講師謝礼（入金日の月）
 //   missing＝完了しているが金額が未入力の件数
+//   pending・pendingCount＝まだ完了していない受注（製作中・完成・返事待ちなど）の金額と件数。見込＝sum＋pending（2026-12-17 事業主指示）
+//   月は完了と同じく予定の終了日で決める（進行中の受注は同期が終了日を今日まで伸ばすので、今の月に入る）
+//   waiting・waitingCount＝pending のうちお客様の返事待ち（相談受付・ご連絡待ち・ご連絡先待ち）。まだ決まっていない分
+//   pendingMissing＝まだ完了していない受注のうち金額が未入力の件数
 function orderSalesTotals(events, ym) {
   const yy = ym.slice(0, 4);
-  const zero = () => ({ sum: 0, count: 0, missing: 0, flea: 0, fleaCount: 0, lecture: 0, lectureCount: 0 });
+  const zero = () => ({ sum: 0, count: 0, missing: 0, flea: 0, fleaCount: 0, lecture: 0, lectureCount: 0,
+    pending: 0, pendingCount: 0, pendingMissing: 0, waiting: 0, waitingCount: 0 });
   const t = { month: zero(), year: zero() };
   (events || []).forEach((ev) => {
     if (isLectureEvent(ev)) {
@@ -312,10 +318,20 @@ function orderSalesTotals(events, ym) {
       });
       return;
     }
-    if (!isOrderEvent(ev) || ORDER_DONE_STATUSES.indexOf(orderStatus(ev)) < 0) return;
+    if (!isOrderEvent(ev)) return;
     const end = String(ev['終了日'] || ev['開始日'] || '');
     if (end.slice(0, 4) !== yy) return;
     const amt = orderAmount(ev);
+    if (ORDER_DONE_STATUSES.indexOf(orderStatus(ev)) < 0) {
+      // まだ完了していない受注 → 見込にだけ足す（売上には入れない）
+      const waiting = ORDER_WAITING_STATUSES.indexOf(orderStatus(ev)) >= 0;
+      (end.slice(0, 7) === ym ? [t.year, t.month] : [t.year]).forEach((b) => {
+        if (amt == null) { b.pendingMissing++; return; }
+        b.pending += amt; b.pendingCount++;
+        if (waiting) { b.waiting += amt; b.waitingCount++; }
+      });
+      return;
+    }
     const flea = amt != null && orderIsFlea(ev);
     const buckets = end.slice(0, 7) === ym ? [t.year, t.month] : [t.year];
     buckets.forEach((b) => {
@@ -345,9 +361,20 @@ function renderOrderSalesBar() {
     (b.fleaCount ? ` <span class="order-sales-flea">うちフリマ ${yen(b.flea)}（${b.fleaCount}件）</span>` : '') +
     (b.lectureCount ? ` <span class="order-sales-lecture">うち講師謝礼 ${yen(b.lecture)}（${b.lectureCount}回）</span>` : '') +
     (b.missing ? ` <span class="order-sales-missing">金額未入力 ${b.missing}件</span>` : '') + '</span>';
-  bar.innerHTML = '<span class="order-sales-item">💴 売上</span>' +
-    item(`${state.month + 1}月`, t.month) + item(`${state.year}年`, t.year);
-  bar.title = '完了・お渡し・発送済みの受注を、その日の月で数えています（税込）。1〜3月はオーダー進捗より前のため、売上ダッシュボードの注文の月の集計を足しています。フリマ（メルカリ個人・ラクマ・PayPayフリマ等）で売った分も合計に含み、「うちフリマ」にその内訳を出しています。講師謝礼（ジョイフル本田）は入金日の月に、源泉所得税を引く前の当月支払額で足し、「うち講師謝礼」に出しています';
+  // 見込＝完了した売上＋まだ完了していない受注（2026-12-17 事業主指示・v55）
+  const plan = (label, b) => `<span class="order-sales-item">${label} <b>${yen(b.sum + b.pending)}</b>` +
+    ` <span class="order-sales-sub">（${b.count + b.pendingCount}件）</span>` +
+    (b.pendingCount ? ` <span class="order-sales-pending">うち未完了 ${yen(b.pending)}（${b.pendingCount}件）</span>` : '') +
+    (b.waitingCount ? ` <span class="order-sales-waiting">うち返事待ち ${yen(b.waiting)}（${b.waitingCount}件）</span>` : '') +
+    (b.pendingMissing ? ` <span class="order-sales-missing">金額未入力 ${b.pendingMissing}件</span>` : '') + '</span>';
+  bar.innerHTML =
+    '<div class="order-sales-row"><span class="order-sales-item">💴 売上（完了）</span>' +
+    item(`${state.month + 1}月`, t.month) + item(`${state.year}年`, t.year) + '</div>' +
+    '<div class="order-sales-row order-sales-plan"><span class="order-sales-item">📈 見込（未完了を含む）</span>' +
+    plan(`${state.month + 1}月`, t.month) + plan(`${state.year}年`, t.year) + '</div>';
+  bar.title = '売上（完了）：完了・お渡し・発送済みの受注を、その日の月で数えています（税込）。' +
+    '見込：売上に、まだ完了していない受注（製作中・完成・お客様の返事待ちなど）の金額を足した額です。月は予定の終了日（進行中は今日）で数えます。' +
+    '「うち返事待ち」はまだ決まっていない分です。1〜3月はオーダー進捗より前のため、売上ダッシュボードの注文の月の集計を足しています。フリマ（メルカリ個人・ラクマ・PayPayフリマ等）で売った分も合計に含み、「うちフリマ」にその内訳を出しています。講師謝礼（ジョイフル本田）は入金日の月に、源泉所得税を引く前の当月支払額で足し、「うち講師謝礼」に出しています';
 }
 
 // 受注チップを押したときの次の状態（通常 → 受注だけ → 受注を隠す → 通常）

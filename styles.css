@@ -180,16 +180,23 @@ body {
 /* 「受注のみ」のときの売上合計の帯（JS: renderOrderSalesBar）。月と年を並べる。
    狭い画面（スマホ）は月と年が1行に入らないので折り返す（年の合計を横スクロールで隠さない） */
 .order-sales-bar {
-  display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 14px; row-gap: 1px; padding: 4px 10px;
+  padding: 4px 10px;
   background: var(--card); border-bottom: 1px solid var(--line);
-  white-space: nowrap; font-size: 12px; color: #5c4a2e;
+  font-size: 12px; color: #5c4a2e;
 }
-.order-sales-item { flex-shrink: 0; }
+/* 1段目＝売上（完了）、2段目＝見込（未完了を含む）（v55） */
+.order-sales-row { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 14px; row-gap: 1px; }
+.order-sales-plan { margin-top: 2px; padding-top: 2px; border-top: 1px dashed var(--line); }
+/* 1項目の中（金額・件数・うちフリマ…）も、入らなければ折り返す（右で切れて読めなくならないように） */
+.order-sales-item { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: 4px; max-width: 100%; }
+.order-sales-item > * { white-space: nowrap; }
 .order-sales-item b { font-size: 15px; color: #3d2f14; font-variant-numeric: tabular-nums; }
 .order-sales-sub { color: #8a7a60; }
 .order-sales-missing { color: #b3541e; }
 .order-sales-flea { color: #c0392b; }
 .order-sales-lecture { color: #2e6b8a; }
+.order-sales-pending { color: #7a5c00; }
+.order-sales-waiting { color: #a07800; }
 .ai-photo-btn { margin-top: -4px; }
 .ai-img-preview {
   width: 100%; height: 120px; border-radius: 10px; border: 1px solid var(--line);
